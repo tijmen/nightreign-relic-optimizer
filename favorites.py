@@ -3,9 +3,9 @@
 Reads your save (read-only), including each relic's in-game favorite flag. A relic is worth keeping if it's in
 (Deep of Night or Normal):
   * any profile's top --top (3) loadouts overall with the relics you own now, or
-  * a non-main profile's best loadout on some vessel if you also had every guaranteed relic you don't own yet (a
-    fixed-effect relic from a remembrance, a Nightlord, an event or the shop; relic_opt.guaranteed_relics), or
-  * a main's top --main-per-vessel (3) loadouts on some vessel with the relics you own now, or
+  * any profile's best loadout on some vessel (a main's top --main-per-vessel (3)) if you also had every guaranteed
+    relic you don't own yet (a fixed-effect relic from a remembrance, a Nightlord, an event or the shop;
+    relic_opt.guaranteed_relics), or
   * on its own it scores >= --keep-score (12) for a main.
 A profile is a nightfarer (prefs/<name>.toml) or a special build of one (a prefs file with `variant = "..."`).
 Only relics you can sell are listed: guaranteed relics take build slots but never need a favorite.
@@ -65,9 +65,8 @@ def load_prefs(profile, rel):
 def solve(job):
     """[(reason, Counter(head row of each owned relic type used))] for one profile and mode:
       * its top `top` loadouts overall from the relics you own now, and
-      * a main: its top `per_vessel` loadouts on every vessel from the relics you own now;
-        anyone else: its best loadout on every vessel if you also had every guaranteed relic you don't own yet (those
-        take slots but never count as kept, so a relic one of them would displace isn't kept for that vessel).
+      * its best loadout on every vessel (a main's top `per_vessel`) if you also had every guaranteed relic you don't
+        own yet (those take slots but never count as kept, so a relic one of them would displace isn't kept for it).
     Each vessel's solutions are computed once and shared."""
     profile, mode, top, per_vessel, main, path, slot = job
     rel = ro.load_relics(path, slot)
@@ -95,10 +94,10 @@ def solve(job):
             return self.got[n][i]
 
     own = Streams(rel)
-    vessel_streams = own if main else Streams(pool)
-    for n in vessel_streams.it:
+    plus = Streams(pool)
+    for n in plus.it:
         for i in range(per_vessel if main else 1):
-            x = vessel_streams.nth(n, i)
+            x = plus.nth(n, i)
             if x is None:
                 break
             out.append((f"{profile} {m} {'best' if i == 0 else f'#{i + 1}'} on {n}{note(x[1])}", used(x[1])))
@@ -212,8 +211,8 @@ def main():
                f"{r['unsellable']} can't be sold, {r['total']} total)")
     lines = ["# Relics to favorite, in order found (oldest first)\n",
              f"{summary}. Mains: {', '.join(r['mains'])}; keep score {a.keep_score:g}; every profile's top {a.top} "
-             f"overall with owned relics; other profiles' best per vessel with every guaranteed relic; mains' top "
-             f"{a.main_per_vessel} per vessel with owned relics.\n", *table(r["keep"])]
+             f"overall with owned relics; best per vessel (mains' top {a.main_per_vessel}) with every guaranteed "
+             f"relic.\n", *table(r["keep"])]
     if a.unfavorite:
         lines += ["\n# Relics to unfavorite (then sell)\n", *table(r["unfavorite"])]
     Path(a.out).write_text("\n".join(lines) + "\n", encoding="utf-8")

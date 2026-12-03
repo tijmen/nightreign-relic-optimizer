@@ -49,9 +49,8 @@ prefs/<character>.toml" writes edits back (comments and layout kept); unsaved ed
 **Keep & sell**: the relics to favorite in game before selling everything that isn't favorited (`favorites.recommend`,
 also `uv run favorites.py` → `favorites.md`). Choose your mains (one or more; remembered per browser). A relic is kept
 if, in Deep of Night or Normal, it's in any profile's (nightfarer or special build) top 3 loadouts overall with the
-relics you own now, in a non-main profile's best loadout on some vessel if you also had every guaranteed relic (a relic
-one of them would displace isn't kept for that vessel), in a main's top 3 loadouts on some vessel with the relics you
-own now, or scores >= 12 on its own for a main. Only relics you can sell are listed or counted
+relics you own now, in its best loadout on some vessel (a main's top 3) if you also had every guaranteed relic (a
+relic one of them would displace isn't kept for that vessel), or scores >= 12 on its own for a main. Only relics you can sell are listed or counted
 (guaranteed relics never need a favorite). Only relics without the in-game favorite flag are listed; if a build needs
 two identical copies and one is favorited, one more is listed. "Show relics to unfavorite" (off by default, remembered
 per browser) adds a second list: favorited relics no rule keeps, or more identical copies than any build needs (the
