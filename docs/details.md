@@ -66,8 +66,8 @@ effect/curse ID in an export to its row (`reference/effect_ref.json`); unmatched
 `OVERRIDES` in `build_ref.py`. The optimizer warns at startup when a prefs file stacks an effect differently from the sheet,
 and the editor shows each effect's sheet text with a red "sheet says" flag on any disagreement.
 Rules the sheet only gives in its notes live in code, not preferences: `REF_KIND_OVERRIDE` in `relic_opt.py`
-(Improved Critical Hits +0 stacks, +1 doesn't) and `rules.py` (alias IDs of one effect, rally +1/+2 = +25%/+35% of the
-base rally weight, effects that don't stack with each other). New sheet version: replace `reference/useful_info.xlsx`
+(Improved Critical Hits +0 stacks, +1 doesn't) and `rules.py` (alias IDs of one effect, rally: +1/+2/both = fixed
+multiples of the +0 weight, +0 adds nothing next to them; effects that don't stack with each other). New sheet version: replace `reference/useful_info.xlsx`
 and run `--sync`.
 
 ## Damage model (`[damage_model]` in each prefs file, `rules.py`)
@@ -90,6 +90,8 @@ small inventories and random weights.
 - **Effect value**: edit the number on its line (search by name or ID). Negative = actively bad.
 - **Stacking**: `[stacking]` counts every copy; `[once]` counts once. Move the line to switch.
 - **Derived effects** (marked "derived" in the editor) change via the damage model or the base rally weight.
+- **Rally** (Partial HP Restoration upon Post-Damage Attacks): weight +0 in `[once]`; +1, +2 and +1 with +2 are worth
+  1.25x, 1.3x and 1.25 x 1.3 = 1.625x of it (`RALLY_VALUE` in `rules.py`). +0 adds nothing next to a tier; duplicates add nothing.
 - **Curses**: `[curses]` per copy, plus `curse_count_penalty` per curse of any kind.
 - **Vessels**: every character's 11 vessels are listed (colors from the sheet's Chalices tab); comment out a line to exclude it.
 - **Mode**: optional top-level `mode = "normal"` makes normal expeditions the CLI default for that character.

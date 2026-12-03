@@ -165,7 +165,7 @@ class Prefs:
                 if c is not None:
                     self.curse_names[c] = cn
         # Internal rule structures, filled by rules.apply():
-        #   groups: name -> (ids, weight, "any"): weight scores once if any member is equipped
+        #   groups: name -> (ids, weight, mode): weight scores once if any ("any") / every ("all") member is equipped
         #   exclusive: list of id sets whose members don't stack with each other (only the best counts)
         self.groups, self.exclusive = {}, []
         rules.apply(self)
@@ -200,7 +200,7 @@ def relic_types(relics, prefs):
         t["linear"] = (sum(prefs.stack.get(e, 0) for e in ids)
                        + sum(prefs.curse_w(c) for _, _, c, _ in t["effects"] if c is not None))
         t["once_ids"] = {e for e in ids if prefs.once.get(e, 0)}
-        t["groups"] = {g for g, (gids, w, mode) in prefs.groups.items() if mode == "any" and w and gids & set(ids)}
+        t["groups"] = {g for g, (gids, w, mode) in prefs.groups.items() if w and gids & set(ids)}
         upside = t["linear"] + sum(max(prefs.once[e], 0) for e in t["once_ids"]) \
             + sum(max(prefs.groups[g][1], 0) for g in t["groups"])
         if upside > 1e-9:
@@ -224,7 +224,7 @@ def score(build, prefs):
         if prefs.once.get(e, 0):
             parts[prefs.names[e]] += prefs.once[e]
     for g, (ids, w, mode) in prefs.groups.items():
-        if mode == "any" and w and ids & present:
+        if w and (ids & present if mode == "any" else ids <= present):
             parts[f"{g} (group)"] += w
     return sum(parts.values()), parts
 
@@ -288,7 +288,22 @@ def solutions(vessel, types, prefs, deep=True):
         for e in types[i]["once_ids"]:
             holders[("e", e)].append(i)
         for g in types[i]["groups"]:
-            holders[("g", g)].append(i)
+            if prefs.groups[g][2] == "any":
+                holders[("g", g)].append(i)
+    for g, (ids, w, mode) in prefs.groups.items():   # "all": z = every member present
+        if mode != "all" or not w:
+            continue
+        per = [[i for i in by_t if m in {e for e, *_ in types[i]["effects"]}] for m in ids]
+        if not all(per):
+            continue
+        z = pulp.LpVariable(f"z_{len(obj)}", 0, 1)
+        if w > 0:
+            for idxs in per:
+                prob += z <= pulp.lpSum(b[i] for i in idxs)
+        else:
+            for combo in itertools.product(*per):
+                prob += z >= pulp.lpSum(b[i] for i in combo) - (len(ids) - 1)
+        obj.append(w * z)
     for k, idxs in holders.items():
         w = prefs.once[k[1]] if k[0] == "e" else prefs.groups[k[1]][1]
         y = yv[k] = pulp.LpVariable(f"y_{k[0]}_{k[1]}", 0, 1)

@@ -197,7 +197,8 @@ class App:
         v = next(x for x in vessels if x["name"] == res["vessel"])
         colors = v["normal"] + v["deep"]
         seen, slots = set(), []
-        losers = ro.exclusive_losers({e for _, t in res["build"] for e, *_ in t["effects"]}, prefs)
+        present = {e for _, t in res["build"] for e, *_ in t["effects"]}
+        losers = ro.exclusive_losers(present, prefs)
         for s, t in res["build"]:
             effs = []
             for e, name, c, cn in t["effects"]:
@@ -213,9 +214,9 @@ class App:
                         w, note = 0, "exclusive: a better effect of the same group counts instead"
                     seen.add(e)
                 for g, (ids, gw, mode) in prefs.groups.items():
-                    if mode == "any" and e in ids:
+                    if e in ids and (mode == "any" or ids <= present):
                         if g not in seen:
-                            w, note = w + gw, f"{note} + {g} mechanic {num(gw)}"
+                            w, note = w + gw, f"{note} + {g} {'mechanic' if mode == 'any' else 'bonus'} {num(gw)}"
                         seen.add(g)
                 effs.append(dict(id=e, name=name, w=w, note=note,
                                  curse=None if c is None else dict(id=c, name=cn, w=prefs.curse_w(c))))

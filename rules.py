@@ -3,8 +3,8 @@
 Sources: the reference sheet (reference/useful_info.xlsx, "Stackable with self?" + notes) and game params
 (reference/game_data.json, from the Attack Power Calculator). Everything here is fact about the game, not preference:
   * ALIASES       - IDs that are the same effect (unique-relic variants); scored as one effect.
-  * Rally tiers   - "+1/+2: same as original, but +25%/+35% HP per hit; +1 stacks with +2, neither stacks with +0".
-                    You weight the base effect; the tiers are derived from it.
+  * Rally tiers   - +0 just turns the effect on; +1/+2 override it (so +0 adds nothing next to them); +1 stacks with +2;
+                    exact duplicates add nothing. You weight +0; +1, +2 and +1 with +2 are worth RALLY_VALUE times that.
   * EXCLUSIVE     - effects that don't stack with each other; only the best one counts.
   * Damage model  - Physical Attack Up tiers, Improved Melee Attack Power, Strength +n and Strength curses are valued as
                     % damage (points_per_pct_damage per 1%), Strength via the character's real stat scaling across levels.
@@ -36,7 +36,9 @@ ALIASES = {
 }
 
 RALLY_BASE = 7005600
-RALLY_TIERS = {6005600: .25, 6005601: .35}
+RALLY_TIERS = (6005600, 6005601)   # +1, +2
+RALLY_VALUE = {6005600: 1.25, 6005601: 1.3}   # healing multipliers vs +0; +1 with +2 multiply
+RALLY_VALUE["both"] = RALLY_VALUE[6005600] * RALLY_VALUE[6005601]
 
 EXCLUSIVE = {   # name pattern -> why
     r"^Starting armament ": "starting armament element/status effects don't stack with each other",
@@ -133,12 +135,17 @@ def apply(prefs):
             derived[("c", c)] = (prefs.curses[c], f"{d} {short} = {pct:+.2f}% damage {src}"
                                  + (f"; {other:+g} from [curses] for the other stat" if other else ""))
 
-    # Rally: the base weight is the mechanic; +1/+2 add 25%/35% of it, and the base adds nothing once a tier is present.
+    # Rally: scored as the value of the set of tiers present (+0 counts only without a tier). The +0 weight is an "any"
+    # group (the mechanic), each tier adds its value over +0, and an "all" group adds what +1 with +2 is worth beyond that.
     w = prefs.once.pop(RALLY_BASE, 0)
+    val = {e: RALLY_VALUE[e] * w for e in RALLY_TIERS}
+    both = RALLY_VALUE["both"] * w
     prefs.groups["rally"] = ({RALLY_BASE, *RALLY_TIERS}, w, "any")
-    notes[RALLY_BASE] = "Rally: this weight is the mechanic; +1 / +2 add 25% / 35% of it (they stack with each other, not with this)"
-    for e, f in RALLY_TIERS.items():
-        put(prefs.once, e, f * w, f"+{f:.0%} of rally weight {w:g}; stacks with the other tier, not with base")
+    notes[RALLY_BASE] = (f"Rally: +0 / +1 / +2 / +1 with +2 = {w:g} / " + " / ".join(f"{v:.3g}" for v in val.values())
+                         + f" / {both:.3g} (fixed multiples of this weight); +0 adds nothing next to a tier, duplicates add nothing")
+    for e, v in val.items():
+        put(prefs.once, e, v - w, f"{v:.3g} on its own ({RALLY_VALUE[e]:.3g}x rally weight {w:g}); +0 adds nothing next to it")
+    prefs.groups["rally +1 & +2"] = (set(RALLY_TIERS), both - sum(val.values()) + w, "all")
 
     for pat, why in EXCLUSIVE.items():
         ids = {e for e, n in prefs.names.items() if re.search(pat, n)}
