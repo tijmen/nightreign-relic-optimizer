@@ -4,7 +4,7 @@ Usage:
     uv run relic_opt.py                 # optimize every character, relics read from your save in %APPDATA%\\Nightreign
     uv run relic_opt.py --sync          # add new effect/curse IDs to every prefs file (weight 0)
     uv run relic_opt.py SOURCE ...      # SOURCE: a NR0000.sl2 save, or an all_relics_exported_YYYYMMDD.xlsx export
-Options: --character NAME (default: all), --mode don|normal (default: each file's `mode`), --prefs FILE,
+Options: --character PROFILE (default: all; e.g. Raider, "Raider (Mage)"), --mode don|normal (default: each file's `mode`), --prefs FILE,
          --top N, --vessel TEXT (only vessels whose name contains TEXT), --per-vessel N, --slot NAME|N (save slot)
 
 Modes: "don" (Deep of Night) fills 3 normal + 3 deep slots; "normal" fills only the 3 normal slots, never deep relics.
@@ -33,8 +33,46 @@ PREFS_DIR = Path(__file__).with_name("prefs")
 MODES = ("don", "normal")
 
 
-def prefs_path(character):
-    return PREFS_DIR / f"{character.lower()}.toml"
+def profiles():
+    """Profile name -> prefs file. A file is a nightfarer's base profile ("Wylder"), or, with a top-level
+    `variant = "Halo Scythe"`, a special build of it ("Wylder (Halo Scythe)") with its own weights. Ordered by
+    CHARACTERS, each base before its variants."""
+    found = []
+    for path in PREFS_DIR.glob("*.toml"):
+        p = tomllib.loads(path.read_text(encoding="utf-8"))
+        c, v = p.get("character", "Raider"), p.get("variant")
+        if c in CHARACTERS:
+            found.append((CHARACTERS.index(c), v is not None, v or "", f"{c} ({v})" if v else c, path))
+    return {name: path for *_, name, path in sorted(found)}
+
+
+def prefs_path(profile):
+    return profiles().get(profile) or PREFS_DIR / f"{profile.lower()}.toml"
+
+
+def remembrance_relics(character, relics):
+    """The named relics `character`'s remembrance quest rewards that aren't in `relics` yet, as relic dicts with
+    negative rows (-relic id), so a solve can assume them without ever listing them. Their IDs are grouped per
+    nightfarer in EquipParamAntique (11xxx Wylder ... 19050+ Undertaker); the generic "Scene" relics there are left out,
+    and copies with identical effects (Witch's Brooch / Cracked Witch's Brooch) count once."""
+    lo = {c: 11000 + 1000 * k for k, c in enumerate(CHARACTERS[:9])}
+    lo["Scholar"], lo["Undertaker"] = 19000, 19050
+    hi = {c: lo[c] + 1000 for c in lo}
+    hi["Scholar"] = 19050
+    owned = {r.get("relic_id") for r in relics}
+    t, out, seen = sl2_reader.Tables(), [], set()
+    for rid in sorted(t.fixed_effects):
+        if not lo[character] <= rid < hi[character] or rid in owned:
+            continue
+        name, color, deep = t.relic(rid)
+        effects = [rules.canon(e) for e in t.fixed_effects[rid]]
+        key = (color, deep, tuple(sorted(effects)))
+        if "Scene" in name or not effects or key in seen:
+            continue
+        seen.add(key)
+        out.append(dict(row=-rid, ref="remembrance ", name=clean(name), color=color, deep=deep, relic_id=rid,
+                        effects=[(e, clean(t.effect(e)), None, None) for e in effects]))
+    return out
 
 
 def clean(s):
@@ -99,6 +137,8 @@ class Prefs:
         p = data if data is not None else tomllib.loads(Path(path).read_text(encoding="utf-8"))
         self.raw = p
         self.character = p.get("character", "Raider")
+        self.variant = p.get("variant")
+        self.profile = f"{self.character} ({self.variant})" if self.variant else self.character
         self.mode = p.get("mode", "don")
         if self.mode not in MODES:
             sys.exit(f"prefs: mode must be one of {MODES}, not {self.mode!r}")
@@ -359,7 +399,7 @@ def run(export, relics, path, a):
         return sync(path, prefs, export)
     deep = (a.mode or prefs.mode) == "don"
     mode_name = "Deep of Night" if deep else "normal expedition"
-    print("#" * 20, f"{prefs.character} - {mode_name} - {path}", "#" * 20, "\n")
+    print("#" * 20, f"{prefs.profile} - {mode_name} - {path}", "#" * 20, "\n")
     if prefs.unknown_effects or prefs.unknown_curses:
         print(f"WARNING: {len(prefs.unknown_effects)} effects scored 0 and {len(prefs.unknown_curses)} curses scored "
               f"{prefs.unknown_curse_weight} because they're not in prefs. Run with --sync to add them:")
@@ -395,7 +435,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("export", nargs="?", help="NR0000.sl2 or .xlsx export (default: your save in %%APPDATA%%\\Nightreign)")
     ap.add_argument("--slot", help="save slot: player name or index (default: the one with the most relics)")
-    ap.add_argument("--character", default="all", help="one nightfarer, or 'all' (every prefs/*.toml)")
+    ap.add_argument("--character", default="all",
+                    help="one profile, e.g. Raider or 'Raider (Mage)', or 'all' (every prefs/*.toml)")
     ap.add_argument("--prefs", help="use this prefs file instead of prefs/<character>.toml")
     ap.add_argument("--mode", choices=MODES, help="don = 3 normal + 3 deep slots; normal = 3 normal slots only")
     ap.add_argument("--top", type=int)
@@ -404,16 +445,16 @@ def main():
     ap.add_argument("--sync", action="store_true", help="append unknown effect/curse IDs to prefs and exit")
     a = ap.parse_args()
 
-    have = [c for c in CHARACTERS if prefs_path(c).exists()]
+    have = profiles()
     if a.prefs:
         paths = [Path(a.prefs)]
     elif a.character.lower() == "all":
-        paths = [prefs_path(c) for c in have]
+        paths = list(have.values())
     else:
         name = next((c for c in have if c.lower() == a.character.lower()), None)
         if not name:
             sys.exit(f"no prefs file for {a.character!r}; have: {', '.join(have)}")
-        paths = [prefs_path(name)]
+        paths = [have[name]]
     relics = load_relics(a.export, a.slot)
     print(f"{len(relics)} relics from {a.export or sl2_reader.default_save()}\n")
     for path in paths:

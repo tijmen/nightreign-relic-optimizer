@@ -21,7 +21,7 @@ def brute(vessel, types, prefs, deep):
 def main():
     relics = ro.load_relics(sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else None)
     trials = int(sys.argv[2]) if len(sys.argv) > 2 else 30
-    files = [ro.prefs_path(c) for c in ro.CHARACTERS if ro.prefs_path(c).exists()]
+    files = list(ro.profiles().values())
     rng = random.Random(1)
     for trial in range(trials):
         base = tomllib.loads(rng.choice(files).read_text(encoding="utf-8"))
@@ -54,6 +54,13 @@ def main():
         if status != "ok":
             sys.exit(1)
     print("all trials match")
+    owned = {r.get("relic_id") for r in relics}
+    for c in ro.CHARACTERS:   # remembrance relics: not owned, never a real row, mostly with the nightfarer's own effects
+        extra = ro.remembrance_relics(c, relics)
+        for r in extra:
+            assert r["row"] < 0 and r["relic_id"] not in owned, r
+        assert not extra or any(n.startswith(f"[{c}]") for r in extra for _, n, _, _ in r["effects"]), (c, extra)
+    print("remembrance relics ok")
 
 
 if __name__ == "__main__":

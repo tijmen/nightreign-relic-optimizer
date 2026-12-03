@@ -425,7 +425,7 @@ $("#mains").addEventListener("change", e => {
 $("#keep-run").addEventListener("click", keepRun);
 async function keepRun() {
   const my = ++keepSeq; keepLoaded = true;
-  $("#keep-status").textContent = "Working out every nightfarer's builds…";
+  $("#keep-status").textContent = "Working out every profile's builds…";
   let r;
   try { r = await (await fetch("/api/keep?mains=" + encodeURIComponent(mains.join(",")))).json(); }
   catch (e) { r = { error: String(e) }; }

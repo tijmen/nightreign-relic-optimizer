@@ -100,6 +100,9 @@ class Tables:
         self.effect_names = _fmg("AttachEffectName.fmg.xml", "AttachEffectName_dlc01.fmg.xml")
         self.relics = _param("EquipParamAntique.csv", "relicColor", "isDeepRelic")
         self.effects = _param("AttachEffectParam.csv", "attachTextId")
+        # Fixed (non-random) relics name their effects directly: attachEffectTableId = 700000000 + effect id.
+        fixed = _param("EquipParamAntique.csv", *(f"attachEffectTableId_{k}" for k in (1, 2, 3)))
+        self.fixed_effects = {rid: [int(x) - 700000000 for x in ts if int(x) >= 700000000] for rid, ts in fixed.items()}
 
     def relic(self, rid):
         color, deep = self.relics.get(rid, ("0", "0"))

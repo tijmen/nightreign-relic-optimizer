@@ -8,6 +8,12 @@ Each nightfarer has its own preferences in `prefs/<character>.toml` (weights, ve
 the hand-tuned original. The other nine were seeded on 2026-10-27 from Raider's generic weights plus a per-character
 profile (weapon classes, scaling stats, spells, their own tagged effects, stat-swap curses). Tune them as you play.
 
+**Special builds** are extra profiles for a nightfarer: a prefs file with a top-level `variant = "..."` next to
+`character = "..."`, e.g. `prefs/wylder_halo_scythe.toml` is "Wylder (Halo Scythe)". It has its own weights and damage
+model, appears after its nightfarer in the web UI and `--character`, and counts as its own profile for Keep & sell.
+Three were seeded on 2026-12-02: Wylder (Halo Scythe), Raider (Mage), Revenant (Beast Claw). Add one by copying a
+nightfarer's file, adding `variant`, and changing the weights.
+
 ## Relic source
 By default relics are read from your save, `%APPDATA%\Nightreign\<steam id>\NR0000.sl2` (the most recently written one;
 read-only, `sl2_reader.py`). With several characters in one save, the slot with the most relics is used; pick another
@@ -36,11 +42,15 @@ prefs/<character>.toml" writes edits back (comments and layout kept); unsaved ed
 
 **Keep & sell**: the relics to favorite in game before selling everything that isn't favorited (`favorites.recommend`,
 also `uv run favorites.py` → `favorites.md`). Choose your mains (one or more; remembered per browser). A relic is kept
-if, in Deep of Night or Normal, it's in any nightfarer's best loadout on some vessel or top 3 loadouts overall, in a
-main's top 3 loadouts on some vessel, or scores >= 12 on its own for a main. Only relics without the in-game favorite flag are listed; if a build needs two identical
-copies and one is favorited, one more is listed. It uses the saved prefs files (not unsaved edits) and takes ~4 s; the
+if, in Deep of Night or Normal, it's in any profile's (nightfarer or special build) top 3 loadouts overall, in its best
+loadout on some vessel *assuming its nightfarer's remembrance relics too*, in a main's top 3 loadouts on some vessel
+(same assumption), or scores >= 12 on its own for a main. The remembrance relics (the named rewards of each
+nightfarer's remembrance quest, e.g. Slate Whetstone, read with their fixed effects from `EquipParamAntique`) are added
+only if you don't own them; they take slots but are never listed, so a relic one of them would displace isn't kept for
+that vessel. The idea: if you take up a nightfarer, you'll play their remembrance. Only relics without the in-game favorite flag are listed; if a build needs two identical
+copies and one is favorited, one more is listed. It uses the saved prefs files (not unsaved edits) and takes ~6 s; the
 result is cached until the save or a prefs file changes. An `.xlsx` source has no favorite flags, so nothing counts as
-favorited. CLI options: `--main NAME` (repeatable, default Raider), `--keep-score 12`, `--top 3`,
+favorited. CLI options: `--main PROFILE` (repeatable, default Raider; e.g. `--main "Raider (Mage)"`), `--keep-score 12`, `--top 3`,
 `--main-per-vessel 3`.
 
 ## Stacking rules (source: reference sheet)

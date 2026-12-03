@@ -93,7 +93,8 @@ def save(path, st):
 class App:
     def __init__(self, export, slot=None):
         self.export, self.slot = export, slot
-        self.characters = [c for c in ro.CHARACTERS if ro.prefs_path(c).exists()]
+        self.profiles = ro.profiles()   # profile name ("Raider", "Raider (Mage)") -> prefs file
+        self.characters = list(self.profiles)
         if not self.characters:
             raise SystemExit(f"no prefs files in {ro.PREFS_DIR}")
         self.lock = threading.Lock()
@@ -116,7 +117,7 @@ class App:
     def path(self, character):
         if character not in self.characters:
             raise ValueError(f"no prefs file for {character!r}")
-        return ro.prefs_path(character)
+        return self.profiles[character]
 
     def state(self, character):
         if self.source.stat().st_mtime != self.loaded_mtime:   # the game saved: re-read relics
@@ -154,8 +155,8 @@ class App:
 
     def keep(self, mains):
         """favorites.recommend for these mains, cached until the save or a prefs file changes."""
-        mains = tuple(c for c in ro.CHARACTERS if c in mains and c in self.characters)
-        stamp = (self.source.stat().st_mtime, tuple(ro.prefs_path(c).stat().st_mtime for c in self.characters))
+        mains = tuple(c for c in self.characters if c in mains)
+        stamp = (self.source.stat().st_mtime, tuple(p.stat().st_mtime for p in self.profiles.values()))
         with self.keep_lock:   # one at a time: each run already uses all cores
             hit = self.keep_cache.get(mains)
             if hit and hit[0] == stamp:
