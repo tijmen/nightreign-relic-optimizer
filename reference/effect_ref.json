@@ -4490,6 +4490,33 @@
    "effect": "Increases pot/knife/stone/perfume damage by 1.3x",
    "stack": "Yes",
    "notes": ""
+  },
+  "7006300": {
+   "sheet": "Deep Relic Effects",
+   "row": 26,
+   "cat": "Defensive",
+   "desc": "Improved Affinity Damage Negation +0",
+   "effect": "Increases magic, fire, lightning, and holy damage negation by 6%",
+   "stack": "Yes",
+   "notes": ""
+  },
+  "7121001": {
+   "sheet": "Relic Effects",
+   "row": 15,
+   "cat": "Start of game",
+   "desc": "Small pouch in possession at start of expedition",
+   "effect": "Self explanatory",
+   "stack": "Yes",
+   "notes": ""
+  },
+  "7037600": {
+   "sheet": "Relic Effects",
+   "row": 36,
+   "cat": "Offensive",
+   "desc": "Successive Attacks Boosts Attack Power",
+   "effect": "Increases damage by 1.05x / 1.065x / 1.09x on successive attacks",
+   "stack": "N/A",
+   "notes": "Exclusive to Glass Necklace"
   }
  },
  "curses": {

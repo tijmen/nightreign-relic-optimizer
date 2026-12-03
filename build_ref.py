@@ -25,6 +25,7 @@ OVERRIDES = {
     r"^Stonesword Key in possession": (NORMAL, "Stonesword in possession"),
     r"in possession at start of expedition$": (NORMAL, "[Consumable] in possession"),
     r"^Items confer effect to all nearby allies$": (NORMAL, "Item confer effect"),
+    r"^Successive Attacks Boost Attack Power$": (NORMAL, "Successive Attacks Boosts Attack Power"),
     r"^Increased rune acquisition for self and allies$": (NORMAL, "Increase rune acquisition"),
     r"^Attack power increased for each evergaol prisoner defeated$": (NORMAL, "Attack power permanently increased for each evergaol"),
     r"^Attack power increased for each Night Invader defeated$": (NORMAL, "Attack power up after defeating a Night Invader"),
@@ -182,7 +183,7 @@ DEFAULT_REF = Path(__file__).with_name("reference") / "useful_info.xlsx"
 
 def build(export, ref_path=DEFAULT_REF):
     rows = sheet_rows(ref_path)
-    relics = ro.load_relics(export)
+    relics = ro.with_guaranteed(ro.load_relics(export))   # guaranteed relics: solves assume them, so map their effects too
     prev = ro.load_ref()   # keeps an ID's match when only its game text changed (patches reword effects)
     effects, curses = {}, {}
     for r in relics:

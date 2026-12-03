@@ -104,6 +104,7 @@ class App:
     def reload(self):
         """(Re-)read the relics; for a save this picks up whatever the game wrote since."""
         self.relics = ro.load_relics(self.export, self.slot)
+        self.pool = ro.with_guaranteed(self.relics)   # solves assume every guaranteed relic; counts use yours only
         self.source = Path(self.export) if self.export else ro.sl2_reader.default_save()
         inv = Counter()
         for r in self.relics:
@@ -133,7 +134,7 @@ class App:
         for e in entries:
             c = e["kind"] == "curse"
             e["n"], e["d"] = self.inv[(c, e["id"], False)], self.inv[(c, e["id"], True)]
-        prefs = ro.Prefs(None, self.relics, raw)
+        prefs = ro.Prefs(None, self.pool, raw)
         ref = ro.load_ref()
         for (k, i), (w, why) in sorted(prefs.derived.items()):   # read-only rows computed by rules.py
             c = k == "c"
@@ -147,7 +148,7 @@ class App:
                                   stack=r["stack"], notes=r["notes"])
             e["ref_kind"] = None if e["kind"] == "curse" else ro.ref_kind(e["id"], ref)
         game = json.loads(rules.GAME_DATA.read_text(encoding="utf-8"))
-        return dict(export=self.source.name, relic_count=len(self.relics), prefs=f"prefs/{path.name}", character=character,
+        return dict(export=self.source.name, relic_count=len(self.relics), guaranteed=len(self.pool) - len(self.relics), prefs=f"prefs/{path.name}", character=character,
                     characters=self.characters, mode=prefs.mode, entries=entries, vessels=vessels,
                     damage_model=prefs.model.cfg, weapons=sorted(game["weapons"]),
                     curse_count_penalty=raw.get("curse_count_penalty", 0),
@@ -179,8 +180,8 @@ class App:
         raw["vessels"] = [v for v in st["vessels"] if v["on"]]
         t0 = time.perf_counter()
         with self.lock:
-            prefs = ro.Prefs(None, self.relics, raw)
-            types = ro.relic_types(self.relics, prefs)
+            prefs = ro.Prefs(None, self.pool, raw)
+            types = ro.relic_types(self.pool, prefs)
             n = st.get("n", 3)
             if st.get("mode") == "per_vessel":
                 _, per = ro.best_builds(types, prefs, raw["vessels"], 0, 1, deep)

@@ -50,29 +50,34 @@ def prefs_path(profile):
     return profiles().get(profile) or PREFS_DIR / f"{profile.lower()}.toml"
 
 
-def remembrance_relics(character, relics):
-    """The named relics `character`'s remembrance quest rewards that aren't in `relics` yet, as relic dicts with
-    negative rows (-relic id), so a solve can assume them without ever listing them. Their IDs are grouped per
-    nightfarer in EquipParamAntique (11xxx Wylder ... 19050+ Undertaker); the generic "Scene" relics there are left out,
-    and copies with identical effects (Witch's Brooch / Cracked Witch's Brooch) count once."""
-    lo = {c: 11000 + 1000 * k for k, c in enumerate(CHARACTERS[:9])}
-    lo["Scholar"], lo["Undertaker"] = 19000, 19050
-    hi = {c: lo[c] + 1000 for c in lo}
-    hi["Scholar"] = 19050
+def guaranteed_relics(relics):
+    """Every fixed-effect relic in the game (EquipParamAntique names its effects: remembrance rewards, Nightlord and
+    event relics, shop relics...) that isn't in `relics`, as relic dicts with negative rows (-relic id). Solves assume
+    you have them all; they're never listed to keep or sell (you can't sell them). A relic whose effects match one you
+    have or one already added (Witch's Brooch / Cracked Witch's Brooch) is left out."""
+    t, out = sl2_reader.Tables(), []
     owned = {r.get("relic_id") for r in relics}
-    t, out, seen = sl2_reader.Tables(), [], set()
+    key = lambda color, deep, effects: (color, deep, tuple(sorted(effects)))
+    seen = {key(r["color"], r["deep"], [e for e, *_ in r["effects"]]) for r in relics if t.fixed_effects.get(r.get("relic_id"))}
     for rid in sorted(t.fixed_effects):
-        if not lo[character] <= rid < hi[character] or rid in owned:
+        effects = [rules.canon(e) for e in t.fixed_effects[rid]]
+        if rid in owned or not effects or rid >= 100000:   # 7xxxxxx: unnamed one-effect test entries, not real relics
             continue
         name, color, deep = t.relic(rid)
-        effects = [rules.canon(e) for e in t.fixed_effects[rid]]
-        key = (color, deep, tuple(sorted(effects)))
-        if "Scene" in name or not effects or key in seen:
+        if rid not in t.relic_names:
             continue
-        seen.add(key)
-        out.append(dict(row=-rid, ref="remembrance ", name=clean(name), color=color, deep=deep, relic_id=rid,
-                        effects=[(e, clean(t.effect(e)), None, None) for e in effects]))
+        k = key(color, deep, effects)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(dict(row=-rid, ref="guaranteed ", name=clean(name), color=color, deep=deep, relic_id=rid,
+                        salable=False, effects=[(e, clean(t.effect(e)), None, None) for e in effects]))
     return out
+
+
+def with_guaranteed(relics):
+    """`relics` plus every guaranteed relic you don't have (listed first, so an identical copy is credited to it)."""
+    return guaranteed_relics(relics) + relics
 
 
 def clean(s):
@@ -106,7 +111,8 @@ def load_relics(path=None, slot=None):
         name = clean(r["Relic Name"])
         rid = int(r["Item ID"]) & 0x00FFFFFF
         deep = tables.relics[rid][1] == "1" if rid in tables.relics else name.startswith("Deep")
-        relics.append(dict(row=idx + 2, ref="row ", name=name, color=r["Relic Color"], deep=deep, effects=effects))
+        relics.append(dict(row=idx + 2, ref="row ", name=name, color=r["Relic Color"], deep=deep, effects=effects,
+                           relic_id=rid, salable=tables.salable.get(rid, True)))
     return relics
 
 
@@ -342,7 +348,8 @@ def fmt_relic(slot, t, prefs, vessel):
     colors = vessel["normal"] + vessel["deep"]
     label = f"{'D' if t['deep'] else 'N'}{slot + 1}"
     eff = " | ".join(n + (f" <<{cn}>>" if cn else "") for _, n, _, cn in t["effects"])
-    rows = f"{t['ref']}{t['rows'][0]}" + (f" (dupes: {', '.join(map(str, t['rows'][1:]))})" if len(t["rows"]) > 1 else "")
+    rows = "guaranteed" if t["rows"][0] < 0 else \
+        f"{t['ref']}{t['rows'][0]}" + (f" (dupes: {', '.join(map(str, t['rows'][1:]))})" if len(t["rows"]) > 1 else "")
     return f"  {label} [{colors[slot]}] {rows:<10} {t['name']}: {eff}"
 
 
@@ -455,8 +462,10 @@ def main():
         if not name:
             sys.exit(f"no prefs file for {a.character!r}; have: {', '.join(have)}")
         paths = [have[name]]
-    relics = load_relics(a.export, a.slot)
-    print(f"{len(relics)} relics from {a.export or sl2_reader.default_save()}\n")
+    owned = load_relics(a.export, a.slot)
+    relics = with_guaranteed(owned)
+    print(f"{len(owned)} relics from {a.export or sl2_reader.default_save()}, plus {len(relics) - len(owned)} guaranteed "
+          f"relics you don't have (assumed; shown as 'guaranteed')\n")
     for path in paths:
         run(a.export, relics, path, a)
 
