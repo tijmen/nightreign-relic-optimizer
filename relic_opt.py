@@ -5,7 +5,8 @@ Usage:
     uv run relic_opt.py --sync          # add new effect/curse IDs to every prefs file (weight 0)
     uv run relic_opt.py SOURCE ...      # SOURCE: a NR0000.sl2 save, or an all_relics_exported_YYYYMMDD.xlsx export
 Options: --character PROFILE (default: all; e.g. Raider, "Raider (Mage)"), --mode don|normal (default: each file's `mode`), --prefs FILE,
-         --top N, --vessel TEXT (only vessels whose name contains TEXT), --per-vessel N, --slot NAME|N (save slot)
+         --top N, --vessel TEXT (only vessels whose name contains TEXT), --per-vessel N, --slot NAME|N (save slot),
+         --owned-only (default: also assume every guaranteed relic you don't have yet)
 
 Modes: "don" (Deep of Night) fills 3 normal + 3 deep slots; "normal" fills only the 3 normal slots, never deep relics.
 
@@ -450,6 +451,8 @@ def main():
     ap.add_argument("--per-vessel", type=int)
     ap.add_argument("--vessel", help="only vessels whose name contains this text")
     ap.add_argument("--sync", action="store_true", help="append unknown effect/curse IDs to prefs and exit")
+    ap.add_argument("--owned-only", action="store_true",
+                    help="only relics you own (default: also every guaranteed relic you don't have yet)")
     a = ap.parse_args()
 
     have = profiles()
@@ -463,9 +466,10 @@ def main():
             sys.exit(f"no prefs file for {a.character!r}; have: {', '.join(have)}")
         paths = [have[name]]
     owned = load_relics(a.export, a.slot)
-    relics = with_guaranteed(owned)
-    print(f"{len(owned)} relics from {a.export or sl2_reader.default_save()}, plus {len(relics) - len(owned)} guaranteed "
-          f"relics you don't have (assumed; shown as 'guaranteed')\n")
+    relics = owned if a.owned_only else with_guaranteed(owned)
+    print(f"{len(owned)} relics from {a.export or sl2_reader.default_save()}"
+          + ("" if a.owned_only else f", plus {len(relics) - len(owned)} guaranteed relics you don't have (assumed; shown "
+                                     f"as 'guaranteed'; --owned-only for the builds you can make now)") + "\n")
     for path in paths:
         run(a.export, relics, path, a)
 

@@ -1,11 +1,11 @@
 """Which relics to keep: favorite these in game, then sell everything else that isn't favorited.
 
-Reads your save (read-only), including each relic's in-game favorite flag. Every guaranteed relic (a fixed-effect relic
-from a remembrance, a Nightlord, an event or the shop; relic_opt.guaranteed_relics) counts as owned even if you don't
-have it yet. A relic is worth keeping if it's in (Deep of Night or Normal):
-  * any profile's top --top (3) loadouts overall, or
-  * any profile's best loadout on some vessel, or
-  * a main's top --main-per-vessel (3) loadouts on some vessel, or
+Reads your save (read-only), including each relic's in-game favorite flag. A relic is worth keeping if it's in
+(Deep of Night or Normal):
+  * any profile's top --top (3) loadouts overall with the relics you own now, or
+  * a non-main profile's best loadout on some vessel if you also had every guaranteed relic you don't own yet (a
+    fixed-effect relic from a remembrance, a Nightlord, an event or the shop; relic_opt.guaranteed_relics), or
+  * a main's top --main-per-vessel (3) loadouts on some vessel with the relics you own now, or
   * on its own it scores >= --keep-score (12) for a main.
 A profile is a nightfarer (prefs/<name>.toml) or a special build of one (a prefs file with `variant = "..."`).
 Only relics you can sell are listed: guaranteed relics take build slots but never need a favorite.
@@ -63,49 +63,58 @@ def load_prefs(profile, rel):
 
 
 def solve(job):
-    """[(reason, Counter(head row of each owned relic type used))] for one profile and mode: its top `per_vessel`
-    loadouts on every vessel and its top `top` overall, from your relics plus every guaranteed relic you don't have
-    (those take slots but never count as kept). Each vessel's solutions are computed once and shared."""
-    profile, mode, top, per_vessel, path, slot = job
-    rel = ro.with_guaranteed(ro.load_relics(path, slot))
-    p = load_prefs(profile, rel)
-    types, deep, out, m = ro.relic_types(rel, p), mode == "don", [], MODE_NAME[mode]
+    """[(reason, Counter(head row of each owned relic type used))] for one profile and mode:
+      * its top `top` loadouts overall from the relics you own now, and
+      * a main: its top `per_vessel` loadouts on every vessel from the relics you own now;
+        anyone else: its best loadout on every vessel if you also had every guaranteed relic you don't own yet (those
+        take slots but never count as kept, so a relic one of them would displace isn't kept for that vessel).
+    Each vessel's solutions are computed once and shared."""
+    profile, mode, top, per_vessel, main, path, slot = job
+    rel = ro.load_relics(path, slot)
+    pool = ro.with_guaranteed(rel)
+    p = load_prefs(profile, pool)
+    deep, out, m = mode == "don", [], MODE_NAME[mode]
     used = lambda build: Counter(t["rows"][0] for _, t in build if t["rows"][0] > 0)
 
     def note(build):
         assumed = [t["name"] for _, t in build if t["rows"][0] < 0]
         return f" (with guaranteed {', '.join(assumed)})" if assumed else ""
 
-    streams = {v["name"]: ro.solutions(v, types, p, deep) for v in p.vessels}
-    got = {n: [] for n in streams}
+    class Streams:   # lazily solved builds per vessel, each computed once and shared
+        def __init__(self, relics):
+            types = ro.relic_types(relics, p)
+            self.it = {v["name"]: ro.solutions(v, types, p, deep) for v in p.vessels}
+            self.got = {n: [] for n in self.it}
 
-    def nth(n, i):   # i-th best (score, build) on vessel n, or None
-        while len(got[n]) <= i:
-            x = next(streams[n], None)
-            if x is None:
-                return None
-            got[n].append(x)
-        return got[n][i]
+        def nth(self, n, i):   # i-th best (score, build) on vessel n, or None
+            while len(self.got[n]) <= i:
+                x = next(self.it[n], None)
+                if x is None:
+                    return None
+                self.got[n].append(x)
+            return self.got[n][i]
 
-    for n in streams:
-        for i in range(per_vessel):
-            x = nth(n, i)
+    own = Streams(rel)
+    vessel_streams = own if main else Streams(pool)
+    for n in vessel_streams.it:
+        for i in range(per_vessel if main else 1):
+            x = vessel_streams.nth(n, i)
             if x is None:
                 break
             out.append((f"{profile} {m} {'best' if i == 0 else f'#{i + 1}'} on {n}{note(x[1])}", used(x[1])))
-    # top N overall; the same relics on several vessels count once (as in relic_opt.best_builds)
-    nxt, seen = {n: 0 for n in streams}, set()
+    # top N overall from owned relics; the same relics on several vessels count once (as in relic_opt.best_builds)
+    nxt, seen = {n: 0 for n in own.it}, set()
     while len(seen) < top:
-        cands = [(x[0], n) for n in streams if (x := nth(n, nxt[n]))]
+        cands = [(x[0], n) for n in own.it if (x := own.nth(n, nxt[n]))]
         if not cands:
             break
         _, n = max(cands)
-        build = got[n][nxt[n]][1]
+        u = used(own.got[n][nxt[n]][1])
         nxt[n] += 1
-        key = frozenset(Counter(t["rows"][0] for _, t in build).items())
+        key = frozenset(u.items())
         if key not in seen:
             seen.add(key)
-            out.append((f"{profile} {m} #{len(seen)} overall{note(build)}", used(build)))
+            out.append((f"{profile} {m} #{len(seen)} overall", u))
     return out
 
 
@@ -135,7 +144,7 @@ def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, m
         fav = set()
     chars = list(ro.profiles())
     mains = [c for c in mains if c in chars]
-    jobs = [(c, m, top, main_per_vessel if c in mains else 1, str(src), slot) for c in chars for m in ro.MODES]
+    jobs = [(c, m, top, main_per_vessel, c in mains, str(src), slot) for c in chars for m in ro.MODES]
     with ProcessPoolExecutor(min(workers, len(jobs))) as ex:
         results = [x for out in ex.map(solve, jobs) for x in out]
 
@@ -203,8 +212,8 @@ def main():
                f"{r['unsellable']} can't be sold, {r['total']} total)")
     lines = ["# Relics to favorite, in order found (oldest first)\n",
              f"{summary}. Mains: {', '.join(r['mains'])}; keep score {a.keep_score:g}; every profile's top {a.top} "
-             f"overall and best per vessel, assuming every guaranteed relic; mains' top {a.main_per_vessel} per "
-             f"vessel.\n", *table(r["keep"])]
+             f"overall with owned relics; other profiles' best per vessel with every guaranteed relic; mains' top "
+             f"{a.main_per_vessel} per vessel with owned relics.\n", *table(r["keep"])]
     if a.unfavorite:
         lines += ["\n# Relics to unfavorite (then sell)\n", *table(r["unfavorite"])]
     Path(a.out).write_text("\n".join(lines) + "\n", encoding="utf-8")

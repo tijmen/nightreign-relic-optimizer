@@ -180,8 +180,9 @@ class App:
         raw["vessels"] = [v for v in st["vessels"] if v["on"]]
         t0 = time.perf_counter()
         with self.lock:
-            prefs = ro.Prefs(None, self.pool, raw)
-            types = ro.relic_types(self.pool, prefs)
+            pool = self.pool if st.get("guaranteed", True) else self.relics
+            prefs = ro.Prefs(None, pool, raw)
+            types = ro.relic_types(pool, prefs)
             n = st.get("n", 3)
             if st.get("mode") == "per_vessel":
                 _, per = ro.best_builds(types, prefs, raw["vessels"], 0, 1, deep)

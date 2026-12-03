@@ -23,8 +23,9 @@ colors, deep-ness and effect names come from the game tables in `reference/save_
 
 **Guaranteed relics** are always assumed: every fixed-effect relic in the game (remembrance rewards like Slate
 Whetstone, Nightlord and event relics, shop relics; `relic_opt.guaranteed_relics`, effects from
-`EquipParamAntique.attachEffectTableId`) that isn't in your save is added once to every solve, in the CLI, the Builds
-tab and Keep & sell. They show as "guaranteed" instead of a relic number. None of them can be sold.
+`EquipParamAntique.attachEffectTableId`) that isn't in your save can be added once to a solve. They show as "guaranteed" instead of a relic number, and none
+of them can be sold. The CLI and the Builds tab include them by default (the Builds tab's "Guaranteed relics" checkbox,
+remembered per browser; CLI `--owned-only` to leave them out): turn them off for the best build you can make now.
 
 ## Workflow after new relics or a game patch
 1. `uv run relic_opt.py --sync`  (re-maps IDs to the reference sheet, then adds any new effect/curse IDs to every
@@ -47,14 +48,15 @@ prefs/<character>.toml" writes edits back (comments and layout kept); unsaved ed
 
 **Keep & sell**: the relics to favorite in game before selling everything that isn't favorited (`favorites.recommend`,
 also `uv run favorites.py` → `favorites.md`). Choose your mains (one or more; remembered per browser). A relic is kept
-if, in Deep of Night or Normal, it's in any profile's (nightfarer or special build) top 3 loadouts overall or best
-loadout on some vessel, in a main's top 3 loadouts on some vessel, or scores >= 12 on its own for a main. Builds assume
-every guaranteed relic, so a relic one of them would displace isn't kept. Only relics you can sell are listed or counted
+if, in Deep of Night or Normal, it's in any profile's (nightfarer or special build) top 3 loadouts overall with the
+relics you own now, in a non-main profile's best loadout on some vessel if you also had every guaranteed relic (a relic
+one of them would displace isn't kept for that vessel), in a main's top 3 loadouts on some vessel with the relics you
+own now, or scores >= 12 on its own for a main. Only relics you can sell are listed or counted
 (guaranteed relics never need a favorite). Only relics without the in-game favorite flag are listed; if a build needs
 two identical copies and one is favorited, one more is listed. "Show relics to unfavorite" (off by default, remembered
 per browser) adds a second list: favorited relics no rule keeps, or more identical copies than any build needs (the
 oldest copies stay favorited); unfavorite and sell those too. It uses the saved prefs files (not unsaved edits) and
-takes ~5 s; the result is cached until the save or a prefs file changes. An `.xlsx` source has no favorite flags, so
+takes ~7 s; the result is cached until the save or a prefs file changes. An `.xlsx` source has no favorite flags, so
 nothing counts as favorited. CLI options: `--main PROFILE` (repeatable, default Raider; e.g. `--main "Raider (Mage)"`),
 `--keep-score 12`, `--top 3`, `--main-per-vessel 3`, `--unfavorite`.
 

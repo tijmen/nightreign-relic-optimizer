@@ -172,6 +172,7 @@ body:not(.tab-keep) #keep { display: none; }
       <div class="seg" id="mode">
         <button data-m="overall" class="on">Top overall</button><button data-m="per_vessel">Best per vessel</button>
       </div>
+      <label class="chk" title="Also use every guaranteed relic you don't own yet (remembrance, Nightlord, event and shop relics). Off: only the builds you can make now."><input type="checkbox" id="guar"> Guaranteed relics</label>
       <label class="chk">Show <select id="n"><option>3</option><option>5</option><option>8</option></select></label>
       <label class="chk">Per-curse penalty <input type="number" id="ccp" step="0.5" style="width:64px"></label>
       <div class="vessels" id="vessels"></div>
@@ -204,7 +205,7 @@ async function load(character) {
   $("#char").innerHTML = S.characters.map(c => `<option ${c === S.character ? "selected" : ""}>${esc(c)}</option>`).join("");
   $("#save").textContent = `Save to ${S.prefs}`;
   showExp();
-  $("#meta").textContent = `${S.export} (${S.relic_count} relics + ${S.guaranteed} guaranteed assumed) · ${S.prefs}` + (S.unknown ? ` · ⚠ ${S.unknown} IDs not in prefs (run --sync)` : "");
+  $("#meta").textContent = `${S.export} (${S.relic_count} relics; ${S.guaranteed} guaranteed not owned yet) · ${S.prefs}` + (S.unknown ? ` · ⚠ ${S.unknown} IDs not in prefs (run --sync)` : "");
   $("#ccp").value = S.curse_count_penalty;
   $("#dm-weapon").innerHTML = S.weapons.map(w => `<option>${esc(w)}</option>`).join("");
   fillModel(); render(); renderVessels(); solve();
@@ -300,6 +301,8 @@ $("#tbody").addEventListener("input", ev => {
 for (const id of ["#q", "#kind", "#nonzero", "#modonly"]) $(id).addEventListener("input", filter);
 $("#ccp").addEventListener("input", e => { const w = parseFloat(e.target.value); if (!Number.isNaN(w)) { S.curse_count_penalty = w; changed(); } });
 $("#n").addEventListener("input", solve);
+$("#guar").checked = store.get("guaranteed") !== "0";   // on by default
+$("#guar").addEventListener("change", e => { store.set("guaranteed", e.target.checked ? "1" : "0"); solve(); });
 for (const id of ["#dm-ppp", "#dm-weapon", "#dm-two", "#dm-levels"]) $(id).addEventListener("input", () => {
   const m = { ...S.damage_model }, ppp = parseFloat($("#dm-ppp").value), two = parseFloat($("#dm-two").value);
   if (!Number.isNaN(ppp)) m.points_per_pct_damage = ppp;
@@ -336,7 +339,8 @@ $("#save").addEventListener("click", async () => {
 function payload() {
   return { entries: S.entries.filter(e => !e.derived).map(e => ({ id: e.id, kind: e.kind, w: e.w, name: e.name, cat: e.cat })),
     damage_model: S.damage_model, curse_count_penalty: S.curse_count_penalty,
-    vessels: S.vessels, mode, n: +$("#n").value, character: S.character, expedition };
+    vessels: S.vessels, mode, n: +$("#n").value, character: S.character, expedition,
+    guaranteed: $("#guar").checked };
 }
 const post = (url, body, signal) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 function status(t, err) { const s = $("#status"); s.textContent = t; s.style.color = err ? "var(--neg)" : ""; }
