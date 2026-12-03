@@ -2,16 +2,20 @@
 
 Reads your save (read-only), including each relic's in-game favorite flag. A relic is worth keeping if it's in
 (Deep of Night or Normal):
-  * any nightfarer's best loadout on some vessel, or
-  * any nightfarer's top --top (3) loadouts overall, or
-  * a main's top --main-per-vessel (3) loadouts on some vessel, or
+  * any profile's top --top (3) loadouts overall with the relics you own now, or
+  * any profile's best loadout on some vessel (a main's top --main-per-vessel (3)) if you also had every guaranteed
+    relic you don't own yet (a fixed-effect relic from a remembrance, a Nightlord, an event or the shop;
+    relic_opt.guaranteed_relics), or
   * on its own it scores >= --keep-score (12) for a main.
+A profile is a nightfarer (prefs/<name>.toml) or a special build of one (a prefs file with `variant = "..."`).
+Only relics you can sell are listed: guaranteed relics take build slots but never need a favorite.
 Identical copies count: if a loadout needs 2 copies of a relic and you've favorited 1, one more is listed.
-Only relics you haven't favorited yet are listed. Uses the weights in prefs/*.toml as they are on disk.
-The web UI (relic_ui.py, "Keep & sell" tab) shows the same list; this writes it to favorites.md.
+Only relics you haven't favorited yet are listed; with --unfavorite, also favorited relics that no rule keeps (or more
+identical copies than needed), so you can sell those too. Uses the weights in prefs/*.toml as they are on disk.
+The web UI (relic_ui.py, "Keep & sell" tab) shows the same lists; this writes them to favorites.md.
 
-Usage: uv run favorites.py [save.sl2] [--slot NAME] [--main Raider [--main Wylder ...]] [--keep-score 12] [--top 3]
-       [--main-per-vessel 3]
+Usage: uv run favorites.py [save.sl2] [--slot NAME] [--main Raider [--main "Wylder (Halo Scythe)" ...]] [--keep-score 12]
+       [--top 3] [--main-per-vessel 3] [--unfavorite]
 """
 import argparse, struct, tomllib
 from collections import Counter, defaultdict
@@ -54,48 +58,62 @@ def favorites(path, slot=None):
     return {row for row, (_, fav) in enumerate(entries, 1) if fav}, len(entries)
 
 
-def load_prefs(character, rel):
-    return ro.Prefs(None, rel, tomllib.loads(ro.prefs_path(character).read_text(encoding="utf-8")))
+def load_prefs(profile, rel):
+    return ro.Prefs(None, rel, tomllib.loads(ro.prefs_path(profile).read_text(encoding="utf-8")))
 
 
 def solve(job):
-    """[(reason, Counter(head row of each relic type used))] for one nightfarer and mode: the top `per_vessel`
-    loadouts on every vessel, and the top `top` overall. Each vessel's solutions are computed once and shared."""
-    character, mode, top, per_vessel, path, slot = job
+    """[(reason, Counter(head row of each owned relic type used))] for one profile and mode:
+      * its top `top` loadouts overall from the relics you own now, and
+      * its best loadout on every vessel (a main's top `per_vessel`) if you also had every guaranteed relic you don't
+        own yet (those take slots but never count as kept, so a relic one of them would displace isn't kept for it).
+    Each vessel's solutions are computed once and shared."""
+    profile, mode, top, per_vessel, main, path, slot = job
     rel = ro.load_relics(path, slot)
-    p = load_prefs(character, rel)
-    types, deep, out, m = ro.relic_types(rel, p), mode == "don", [], MODE_NAME[mode]
-    used = lambda build: Counter(t["rows"][0] for _, t in build)
-    streams = {v["name"]: ro.solutions(v, types, p, deep) for v in p.vessels}
-    got = {n: [] for n in streams}
+    pool = ro.with_guaranteed(rel)
+    p = load_prefs(profile, pool)
+    deep, out, m = mode == "don", [], MODE_NAME[mode]
+    used = lambda build: Counter(t["rows"][0] for _, t in build if t["rows"][0] > 0)
 
-    def nth(n, i):   # i-th best (score, build) on vessel n, or None
-        while len(got[n]) <= i:
-            x = next(streams[n], None)
-            if x is None:
-                return None
-            got[n].append(x)
-        return got[n][i]
+    def note(build):
+        assumed = [t["name"] for _, t in build if t["rows"][0] < 0]
+        return f" (with guaranteed {', '.join(assumed)})" if assumed else ""
 
-    for n in streams:
-        for i in range(per_vessel):
-            x = nth(n, i)
+    class Streams:   # lazily solved builds per vessel, each computed once and shared
+        def __init__(self, relics):
+            types = ro.relic_types(relics, p)
+            self.it = {v["name"]: ro.solutions(v, types, p, deep) for v in p.vessels}
+            self.got = {n: [] for n in self.it}
+
+        def nth(self, n, i):   # i-th best (score, build) on vessel n, or None
+            while len(self.got[n]) <= i:
+                x = next(self.it[n], None)
+                if x is None:
+                    return None
+                self.got[n].append(x)
+            return self.got[n][i]
+
+    own = Streams(rel)
+    plus = Streams(pool)
+    for n in plus.it:
+        for i in range(per_vessel if main else 1):
+            x = plus.nth(n, i)
             if x is None:
                 break
-            out.append((f"{character} {m} {'best' if i == 0 else f'#{i + 1}'} on {n}", used(x[1])))
-    # top N overall; the same relics on several vessels count once (as in relic_opt.best_builds)
-    nxt, seen = {n: 0 for n in streams}, set()
+            out.append((f"{profile} {m} {'best' if i == 0 else f'#{i + 1}'} on {n}{note(x[1])}", used(x[1])))
+    # top N overall from owned relics; the same relics on several vessels count once (as in relic_opt.best_builds)
+    nxt, seen = {n: 0 for n in own.it}, set()
     while len(seen) < top:
-        cands = [(x[0], n) for n in streams if (x := nth(n, nxt[n]))]
+        cands = [(x[0], n) for n in own.it if (x := own.nth(n, nxt[n]))]
         if not cands:
             break
         _, n = max(cands)
-        u = used(got[n][nxt[n]][1])
+        u = used(own.got[n][nxt[n]][1])
         nxt[n] += 1
         key = frozenset(u.items())
         if key not in seen:
             seen.add(key)
-            out.append((f"{character} {m} #{len(seen)} overall", u))
+            out.append((f"{profile} {m} #{len(seen)} overall", u))
     return out
 
 
@@ -112,8 +130,10 @@ def standalone_scores(rel, chars):
 
 
 def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, main_per_vessel=3, workers=8):
-    """The relics to favorite. `path`: a save (default: yours) or an .xlsx export (no favorite flags: none counted).
-    Returns dict(keep=[relic dict + reasons], total, favorited, sell, mains, keep_score, top, source)."""
+    """The relics to favorite, and the favorited ones you could unfavorite and sell. `path`: a save (default: yours) or
+    an .xlsx export (no favorite flags: none counted). Returns dict(keep=[relic dict + reasons], unfavorite=[same],
+    total, favorited, unsellable, sell, mains, keep_score, top, source, has_favorites). `sell` counts sellable relics
+    that are neither favorited nor listed; unfavoriting the `unfavorite` list adds those to it."""
     src = Path(path) if path else s.default_save()
     rel = ro.load_relics(str(src), slot)
     if src.suffix.lower() in (".sl2", ".co2"):
@@ -121,9 +141,9 @@ def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, m
         assert n == len(rel), (n, len(rel))
     else:
         fav = set()
-    chars = [c for c in ro.CHARACTERS if ro.prefs_path(c).exists()]
+    chars = list(ro.profiles())
     mains = [c for c in mains if c in chars]
-    jobs = [(c, m, top, main_per_vessel if c in mains else 1, str(src), slot) for c in chars for m in ro.MODES]
+    jobs = [(c, m, top, main_per_vessel, c in mains, str(src), slot) for c in chars for m in ro.MODES]
     with ProcessPoolExecutor(min(workers, len(jobs))) as ex:
         results = [x for out in ex.map(solve, jobs) for x in out]
 
@@ -132,12 +152,13 @@ def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, m
         for r, x in used.items():
             need[r] = max(need[r], x)
             reasons[r].append(why)
-    sc = standalone_scores(rel, mains)
+    sellable = [r for r in rel if r.get("salable", True)]   # guaranteed relics can't be sold: nothing to decide
+    sc = standalone_scores(sellable, mains)
     key = lambda r: (r["color"], r["deep"], tuple(sorted((x, c or 0) for x, _, c, _ in r["effects"])))
     groups = defaultdict(list)
-    for r in rel:
+    for r in sellable:
         groups[key(r)].append(r["row"])
-    keep = {}
+    keep, unfav = {}, {}
     for rows in groups.values():
         head, why = rows[0], list(reasons[rows[0]])
         n_need = need[head]
@@ -145,40 +166,57 @@ def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, m
         if best:
             why.insert(0, f"Scores {best[0]:.1f} for {best[1]}")
             n_need = max(n_need, 1)
-        have = sum(x in fav for x in rows)
-        for x in [x for x in rows if x not in fav][:max(0, n_need - have)]:
+        faved = [x for x in rows if x in fav]
+        for x in [x for x in rows if x not in fav][:max(0, n_need - len(faved))]:
             keep[x] = why
+        for x in faved[n_need:]:   # surplus favorites (rows are oldest first: keep the oldest copies favorited)
+            unfav[x] = ["Not in any kept build"] if not n_need else \
+                [f"{len(faved)} identical copies favorited; {n_need} needed"] + why
     byrow = {r["row"]: r for r in rel}
-    out = [dict(row=row, name=byrow[row]["name"], color=byrow[row]["color"], deep=byrow[row]["deep"],
-                effects=[dict(name=nm, curse=cn) for _, nm, _, cn in byrow[row]["effects"]], reasons=keep[row])
-           for row in sorted(keep)]
-    return dict(keep=out, total=len(rel), favorited=len(fav), sell=len(rel) - len(fav) - len(keep), mains=mains,
-                keep_score=keep_score, top=top, source=src.name, has_favorites=src.suffix.lower() in (".sl2", ".co2"))
+    listed = lambda d: [dict(row=row, name=byrow[row]["name"], color=byrow[row]["color"], deep=byrow[row]["deep"],
+                             effects=[dict(name=nm, curse=cn) for _, nm, _, cn in byrow[row]["effects"]], reasons=d[row])
+                        for row in sorted(d)]
+    sell = sum(r["row"] not in fav and r["row"] not in keep for r in sellable)
+    return dict(keep=listed(keep), unfavorite=listed(unfav), total=len(rel), favorited=len(fav),
+                unsellable=len(rel) - len(sellable), sell=sell, mains=mains, keep_score=keep_score, top=top,
+                source=src.name, has_favorites=src.suffix.lower() in (".sl2", ".co2"))
+
+
+def table(rows):
+    out = ["| Row | Relic | Color | Effects | Reason |", "|---|---|---|---|---|"]
+    for k in rows:
+        e = "; ".join(x["name"] + (f" (curse: {x['curse']})" if x["curse"] else "") for x in k["effects"])
+        why = k["reasons"][0] + (f" (+{len(k['reasons']) - 1} more)" if len(k["reasons"]) > 1 else "")
+        out.append(f"| {k['row']} | {k['name']} | {k['color']}{' deep' if k['deep'] else ''} | {e} | {why} |")
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("save", nargs="?", help="NR0000.sl2 (default: your save in %%APPDATA%%\\Nightreign)")
     ap.add_argument("--slot", help="save slot: player name or index (default: the one with the most relics)")
-    ap.add_argument("--main", action="append", choices=ro.CHARACTERS, help="your main nightfarer(s) (default: Raider)")
+    ap.add_argument("--main", action="append", choices=list(ro.profiles()),
+                    help="your main profile(s), e.g. Raider or 'Raider (Mage)' (default: Raider)")
     ap.add_argument("--keep-score", type=float, default=12.0, help="a main's standalone score that keeps a relic")
-    ap.add_argument("--top", type=int, default=3, help="keep relics in every nightfarer's top N loadouts overall")
+    ap.add_argument("--top", type=int, default=3, help="keep relics in every profile's top N loadouts overall")
     ap.add_argument("--main-per-vessel", type=int, default=3, help="keep relics in a main's top N loadouts per vessel")
+    ap.add_argument("--unfavorite", action="store_true", help="also list favorited relics you no longer need")
     ap.add_argument("--out", default=str(HERE / "favorites.md"))
     a = ap.parse_args()
 
     r = recommend(a.save, a.slot, a.main or ["Raider"], a.keep_score, a.top, a.main_per_vessel)
+    sell = r["sell"] + (len(r["unfavorite"]) if a.unfavorite else 0)
+    unf = f"{len(r['unfavorite'])} to unfavorite, " if a.unfavorite else ""
+    summary = (f"{len(r['keep'])} to favorite, {unf}{sell} to sell ({r['favorited']} already favorited, "
+               f"{r['unsellable']} can't be sold, {r['total']} total)")
     lines = ["# Relics to favorite, in order found (oldest first)\n",
-             f"{len(r['keep'])} to favorite, {r['sell']} to sell ({r['favorited']} already favorited, {r['total']} total). "
-             f"Mains: {', '.join(r['mains'])}; keep score {a.keep_score:g}; every nightfarer's best per vessel and top "
-             f"{a.top} overall; mains' top {a.main_per_vessel} per vessel.\n",
-             "| Row | Relic | Color | Effects | Reason |", "|---|---|---|---|---|"]
-    for k in r["keep"]:
-        e = "; ".join(x["name"] + (f" (curse: {x['curse']})" if x["curse"] else "") for x in k["effects"])
-        why = k["reasons"][0] + (f" (+{len(k['reasons']) - 1} more)" if len(k["reasons"]) > 1 else "")
-        lines.append(f"| {k['row']} | {k['name']} | {k['color']}{' deep' if k['deep'] else ''} | {e} | {why} |")
+             f"{summary}. Mains: {', '.join(r['mains'])}; keep score {a.keep_score:g}; every profile's top {a.top} "
+             f"overall with owned relics; best per vessel (mains' top {a.main_per_vessel}) with every guaranteed "
+             f"relic.\n", *table(r["keep"])]
+    if a.unfavorite:
+        lines += ["\n# Relics to unfavorite (then sell)\n", *table(r["unfavorite"])]
     Path(a.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"{r['total']} relics, {r['favorited']} favorited, {len(r['keep'])} to favorite, {r['sell']} to sell")
+    print(f"{r['total']} relics: {summary}")
     print(f"wrote {a.out}")
 
 

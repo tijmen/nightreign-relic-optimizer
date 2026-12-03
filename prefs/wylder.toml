@@ -78,6 +78,7 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 6611102 = 3.5   # Improved Affinity Damage Negation +2
 6611101 = 3     # Improved Affinity Damage Negation +1
 6611100 = 2     # Improved Affinity Damage Negation
+7006300 = 2     # Improved Affinity Damage Negation
 6003600 = 0.4   # Improved Madness Resistance +1
 6003500 = 0.4   # Improved Frost Resistance +1
 6003400 = 0.4   # Improved Rot Resistance +1
@@ -309,6 +310,7 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 7050100 = 7     # Items confer effect to all nearby allies
 # --- Attack power
 7032200 = 4     # Taking attacks improves attack power
+7037600 = 5     # Successive Attacks Boost Attack Power
 6030900 = 0.6   # Physical attack power increases after using grease items +1
 6030901 = 0.8   # Physical attack power increases after using grease items +2
 6260000 = 0.5   # Attack power up when facing poison-afflicted enemy +1
@@ -450,6 +452,7 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 7035700 = 0.5   # Switching Weapons Adds an Affinity Attack
 7040201 = 1.2   # Improved Critical Hits +1
 7060100 = 0.5   # Max FP increased for each Sorcerer's Rise unlocked
+7006400 = 0     # Extended Spell Duration
 7070000 = 1     # Treasure marked upon map
 7120000 = 1     # Starting armament deals magic damage
 7120100 = 1     # Starting armament deals fire damage

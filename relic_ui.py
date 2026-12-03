@@ -93,7 +93,8 @@ def save(path, st):
 class App:
     def __init__(self, export, slot=None):
         self.export, self.slot = export, slot
-        self.characters = [c for c in ro.CHARACTERS if ro.prefs_path(c).exists()]
+        self.profiles = ro.profiles()   # profile name ("Raider", "Raider (Mage)") -> prefs file
+        self.characters = list(self.profiles)
         if not self.characters:
             raise SystemExit(f"no prefs files in {ro.PREFS_DIR}")
         self.lock = threading.Lock()
@@ -103,6 +104,7 @@ class App:
     def reload(self):
         """(Re-)read the relics; for a save this picks up whatever the game wrote since."""
         self.relics = ro.load_relics(self.export, self.slot)
+        self.pool = ro.with_guaranteed(self.relics)   # solves assume every guaranteed relic; counts use yours only
         self.source = Path(self.export) if self.export else ro.sl2_reader.default_save()
         inv = Counter()
         for r in self.relics:
@@ -116,7 +118,7 @@ class App:
     def path(self, character):
         if character not in self.characters:
             raise ValueError(f"no prefs file for {character!r}")
-        return ro.prefs_path(character)
+        return self.profiles[character]
 
     def state(self, character):
         if self.source.stat().st_mtime != self.loaded_mtime:   # the game saved: re-read relics
@@ -132,7 +134,7 @@ class App:
         for e in entries:
             c = e["kind"] == "curse"
             e["n"], e["d"] = self.inv[(c, e["id"], False)], self.inv[(c, e["id"], True)]
-        prefs = ro.Prefs(None, self.relics, raw)
+        prefs = ro.Prefs(None, self.pool, raw)
         ref = ro.load_ref()
         for (k, i), (w, why) in sorted(prefs.derived.items()):   # read-only rows computed by rules.py
             c = k == "c"
@@ -146,7 +148,7 @@ class App:
                                   stack=r["stack"], notes=r["notes"])
             e["ref_kind"] = None if e["kind"] == "curse" else ro.ref_kind(e["id"], ref)
         game = json.loads(rules.GAME_DATA.read_text(encoding="utf-8"))
-        return dict(export=self.source.name, relic_count=len(self.relics), prefs=f"prefs/{path.name}", character=character,
+        return dict(export=self.source.name, relic_count=len(self.relics), guaranteed=len(self.pool) - len(self.relics), prefs=f"prefs/{path.name}", character=character,
                     characters=self.characters, mode=prefs.mode, entries=entries, vessels=vessels,
                     damage_model=prefs.model.cfg, weapons=sorted(game["weapons"]),
                     curse_count_penalty=raw.get("curse_count_penalty", 0),
@@ -154,8 +156,8 @@ class App:
 
     def keep(self, mains):
         """favorites.recommend for these mains, cached until the save or a prefs file changes."""
-        mains = tuple(c for c in ro.CHARACTERS if c in mains and c in self.characters)
-        stamp = (self.source.stat().st_mtime, tuple(ro.prefs_path(c).stat().st_mtime for c in self.characters))
+        mains = tuple(c for c in self.characters if c in mains)
+        stamp = (self.source.stat().st_mtime, tuple(p.stat().st_mtime for p in self.profiles.values()))
         with self.keep_lock:   # one at a time: each run already uses all cores
             hit = self.keep_cache.get(mains)
             if hit and hit[0] == stamp:
@@ -178,8 +180,9 @@ class App:
         raw["vessels"] = [v for v in st["vessels"] if v["on"]]
         t0 = time.perf_counter()
         with self.lock:
-            prefs = ro.Prefs(None, self.relics, raw)
-            types = ro.relic_types(self.relics, prefs)
+            pool = self.pool if st.get("guaranteed", True) else self.relics
+            prefs = ro.Prefs(None, pool, raw)
+            types = ro.relic_types(pool, prefs)
             n = st.get("n", 3)
             if st.get("mode") == "per_vessel":
                 _, per = ro.best_builds(types, prefs, raw["vessels"], 0, 1, deep)

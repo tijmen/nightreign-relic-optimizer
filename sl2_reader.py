@@ -99,7 +99,11 @@ class Tables:
         self.relic_names = _fmg("AntiqueName.fmg.xml", "AntiqueName_dlc01.fmg.xml")
         self.effect_names = _fmg("AttachEffectName.fmg.xml", "AttachEffectName_dlc01.fmg.xml")
         self.relics = _param("EquipParamAntique.csv", "relicColor", "isDeepRelic")
+        self.salable = {rid: v == "1" for rid, (v,) in _param("EquipParamAntique.csv", "isSalable").items()}
         self.effects = _param("AttachEffectParam.csv", "attachTextId")
+        # Fixed (non-random) relics name their effects directly: attachEffectTableId = 700000000 + effect id.
+        fixed = _param("EquipParamAntique.csv", *(f"attachEffectTableId_{k}" for k in (1, 2, 3)))
+        self.fixed_effects = {rid: [int(x) - 700000000 for x in ts if int(x) >= 700000000] for rid, ts in fixed.items()}
 
     def relic(self, rid):
         color, deep = self.relics.get(rid, ("0", "0"))
@@ -131,7 +135,8 @@ def load(path=None, slot=None):
         rname, color, deep = t.relic(rid)
         eff = [(e, t.effect(e), None if c == NONE else c, None if c == NONE else t.effect(c))
                for e, c in zip(effects, curses) if e != NONE]
-        out.append(dict(row=row, name=rname, color=color, deep=deep, effects=eff, relic_id=rid))
+        out.append(dict(row=row, name=rname, color=color, deep=deep, effects=eff, relic_id=rid,
+                        salable=t.salable.get(rid, True)))
     return out, name, Path(path)
 
 

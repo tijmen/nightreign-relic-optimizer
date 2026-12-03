@@ -104,6 +104,8 @@ body:not(.tab-keep) #keep { display: none; }
 #keep .summary b { font-variant-numeric: tabular-nums; }
 #keep .summary .sell { color: var(--neg); }
 #keep .summary .fav { color: var(--pos); }
+#keep .summary .unfav { color: var(--accent); }
+#keep h3.unfav-head { margin: 18px 12px 6px; font-size: 15px; }
 #keep .summary .meta { color: var(--muted); font-size: 12px; }
 #keep table td { padding: 6px 10px; vertical-align: top; }
 #keep thead td { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; background: var(--bg); }
@@ -140,6 +142,7 @@ body:not(.tab-keep) #keep { display: none; }
         <b>Your mains</b>
         <div class="vessels" id="mains"></div>
         <span class="spacer" style="flex:1"></span>
+        <label class="chk" title="Also list favorited relics no build needs, so you can unfavorite and sell them"><input type="checkbox" id="unfav"> Show relics to unfavorite</label>
         <span class="meta" id="keep-status"></span>
         <button id="keep-run" title="Re-read the save and recompute">Refresh</button>
       </div>
@@ -169,6 +172,7 @@ body:not(.tab-keep) #keep { display: none; }
       <div class="seg" id="mode">
         <button data-m="overall" class="on">Top overall</button><button data-m="per_vessel">Best per vessel</button>
       </div>
+      <label class="chk" title="Also use every guaranteed relic you don't own yet (remembrance, Nightlord, event and shop relics). Off: only the builds you can make now."><input type="checkbox" id="guar"> Guaranteed relics</label>
       <label class="chk">Show <select id="n"><option>3</option><option>5</option><option>8</option></select></label>
       <label class="chk">Per-curse penalty <input type="number" id="ccp" step="0.5" style="width:64px"></label>
       <div class="vessels" id="vessels"></div>
@@ -201,7 +205,7 @@ async function load(character) {
   $("#char").innerHTML = S.characters.map(c => `<option ${c === S.character ? "selected" : ""}>${esc(c)}</option>`).join("");
   $("#save").textContent = `Save to ${S.prefs}`;
   showExp();
-  $("#meta").textContent = `${S.export} (${S.relic_count} relics) · ${S.prefs}` + (S.unknown ? ` · ⚠ ${S.unknown} IDs not in prefs (run --sync)` : "");
+  $("#meta").textContent = `${S.export} (${S.relic_count} relics; ${S.guaranteed} guaranteed not owned yet) · ${S.prefs}` + (S.unknown ? ` · ⚠ ${S.unknown} IDs not in prefs (run --sync)` : "");
   $("#ccp").value = S.curse_count_penalty;
   $("#dm-weapon").innerHTML = S.weapons.map(w => `<option>${esc(w)}</option>`).join("");
   fillModel(); render(); renderVessels(); solve();
@@ -297,6 +301,8 @@ $("#tbody").addEventListener("input", ev => {
 for (const id of ["#q", "#kind", "#nonzero", "#modonly"]) $(id).addEventListener("input", filter);
 $("#ccp").addEventListener("input", e => { const w = parseFloat(e.target.value); if (!Number.isNaN(w)) { S.curse_count_penalty = w; changed(); } });
 $("#n").addEventListener("input", solve);
+$("#guar").checked = store.get("guaranteed") !== "0";   // on by default
+$("#guar").addEventListener("change", e => { store.set("guaranteed", e.target.checked ? "1" : "0"); solve(); });
 for (const id of ["#dm-ppp", "#dm-weapon", "#dm-two", "#dm-levels"]) $(id).addEventListener("input", () => {
   const m = { ...S.damage_model }, ppp = parseFloat($("#dm-ppp").value), two = parseFloat($("#dm-two").value);
   if (!Number.isNaN(ppp)) m.points_per_pct_damage = ppp;
@@ -333,7 +339,8 @@ $("#save").addEventListener("click", async () => {
 function payload() {
   return { entries: S.entries.filter(e => !e.derived).map(e => ({ id: e.id, kind: e.kind, w: e.w, name: e.name, cat: e.cat })),
     damage_model: S.damage_model, curse_count_penalty: S.curse_count_penalty,
-    vessels: S.vessels, mode, n: +$("#n").value, character: S.character, expedition };
+    vessels: S.vessels, mode, n: +$("#n").value, character: S.character, expedition,
+    guaranteed: $("#guar").checked };
 }
 const post = (url, body, signal) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 function status(t, err) { const s = $("#status"); s.textContent = t; s.style.color = err ? "var(--neg)" : ""; }
@@ -373,7 +380,7 @@ function showResults(builds) {
       ${b.also.length ? `<span class="also">same relics fit: ${esc(b.also.join(", "))}</span>` : ""}</h2>
     ${b.slots.map(s => `<div class="slot ${k === 0 && prevRows && !prevRows.has(s.rows[0]) ? "changed" : ""}">
       <div class="lab"><span class="dot ${s.color}"></span>${s.label}</div>
-      <div><div class="rel">${esc(s.name)} <small>${esc(s.ref)}${s.rows[0]}${s.rows.length > 1 ? ` (dupes: ${s.rows.slice(1).join(", ")})` : ""}</small></div>
+      <div><div class="rel">${esc(s.name)} <small>${s.rows[0] < 0 ? "guaranteed, not owned yet" : `${esc(s.ref)}${s.rows[0]}${s.rows.length > 1 ? ` (dupes: ${s.rows.slice(1).join(", ")})` : ""}`}</small></div>
       ${s.effects.map(e => `<div class="eff" data-k="e${e.id}" title="${esc(e.note)}"><span class="b ${cls(e.w)}">${fmt(e.w)}</span><span class="n">${esc(e.name)}</span>
           ${/^(duplicate|inert|exclusive)/.test(e.note) ? `<span class="note">${esc(e.note)}</span>` : ""}</div>
         ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span><span class="n">${esc(e.curse.name)}</span></div>` : ""}`).join("")}
@@ -394,7 +401,7 @@ $("#results").addEventListener("click", e => {
 });
 
 // ---------------------------------------------------------------- Keep & sell tab
-let mains = null, keepSeq = 0, keepTimer = null, keepLoaded = false;
+let mains = null, keepSeq = 0, keepTimer = null, keepLoaded = false, lastKeep = null;
 const done = new Set();   // rows ticked off in this page view
 function tab(t) {
   document.body.classList.toggle("tab-keep", t === "keep");
@@ -425,27 +432,40 @@ $("#mains").addEventListener("change", e => {
 $("#keep-run").addEventListener("click", keepRun);
 async function keepRun() {
   const my = ++keepSeq; keepLoaded = true;
-  $("#keep-status").textContent = "Working out every nightfarer's builds…";
+  $("#keep-status").textContent = "Working out every profile's builds…";
   let r;
   try { r = await (await fetch("/api/keep?mains=" + encodeURIComponent(mains.join(",")))).json(); }
   catch (e) { r = { error: String(e) }; }
   if (my !== keepSeq) return;   // mains changed meanwhile
-  if (r.error) { $("#keep-status").textContent = "Error"; $("#keep-body").innerHTML = `<div class="err" style="padding:12px">${esc(r.error)}</div>`; return; }
+  if (r.error) { lastKeep = null; $("#keep-status").textContent = "Error"; $("#keep-body").innerHTML = `<div class="err" style="padding:12px">${esc(r.error)}</div>`; return; }
   $("#keep-status").textContent = `${r.source} · ${(r.ms / 1000).toFixed(1)} s`;
+  lastKeep = r; renderKeep();
+}
+function renderKeep() {
+  const r = lastKeep; if (!r) return;
+  const unf = $("#unfav").checked, sell = r.sell + (unf ? r.unfavorite.length : 0);
   $("#keep-summary").innerHTML = (r.has_favorites ? "" : "⚠ This source has no favorite flags (not a save file), so nothing counts as favorited. ")
-    + `<b class="fav">${r.keep.length}</b> to favorite, <b class="sell">${r.sell}</b> to sell`
-    + ` <span class="meta">(${r.favorited} already favorited, ${r.total} relics)</span>`;
-  if (!r.keep.length) { $("#keep-body").innerHTML = `<div class="empty">Nothing new to favorite: sell every relic that isn't favorited.</div>`; return; }
+    + `<b class="fav">${r.keep.length}</b> to favorite, ` + (unf ? `<b class="unfav">${r.unfavorite.length}</b> to unfavorite, ` : "")
+    + `<b class="sell">${sell}</b> to sell`
+    + ` <span class="meta">(${r.favorited} already favorited, ${r.unsellable} can't be sold, ${r.total} relics)</span>`;
   const chip = s => `<span class="${s.startsWith("Scores") ? "score" : ""}">${esc(s)}</span>`;
-  $("#keep-body").innerHTML = `<table><thead><tr><td class="chk"></td><td class="num">#</td><td>Relic</td><td>Effects</td><td>Reason</td></tr></thead><tbody>
-    ${r.keep.map(k => `<tr data-row="${k.row}" class="${done.has(k.row) ? "done" : ""}">
-      <td class="chk"><input type="checkbox" ${done.has(k.row) ? "checked" : ""} title="Mark as favorited"></td>
+  const table = (list, tip) => `<table><thead><tr><td class="chk"></td><td class="num">#</td><td>Relic</td><td>Effects</td><td>Reason</td></tr></thead><tbody>
+    ${list.map(k => `<tr data-row="${k.row}" class="${done.has(k.row) ? "done" : ""}">
+      <td class="chk"><input type="checkbox" ${done.has(k.row) ? "checked" : ""} title="${tip}"></td>
       <td class="num">${k.row}</td>
       <td class="relic"><span class="dot ${esc(k.color[0])}"></span> ${esc(k.name)}${k.deep ? ` <small>deep</small>` : ""}</td>
       <td class="effs">${k.effects.map(e => `<div>${esc(e.name)}</div>${e.curse ? `<div class="curse">${esc(e.curse)}</div>` : ""}`).join("")}</td>
       <td class="why" title="${esc(k.reasons.join("\n"))}">${k.reasons.slice(0, 4).map(chip).join("")}${k.reasons.length > 4 ? ` +${k.reasons.length - 4} more` : ""}</td>
     </tr>`).join("")}</tbody></table>`;
+  let html = r.keep.length ? table(r.keep, "Mark as favorited")
+    : `<div class="empty">Nothing new to favorite: sell every relic that isn't favorited.</div>`;
+  if (unf) html += `<h3 class="unfav-head">Unfavorite these, then sell them too</h3>`
+    + (r.unfavorite.length ? table(r.unfavorite, "Mark as unfavorited")
+       : `<div class="empty">Every favorited relic is still needed.</div>`);
+  $("#keep-body").innerHTML = html;
 }
+$("#unfav").checked = store.get("unfav") === "1";
+$("#unfav").addEventListener("change", e => { store.set("unfav", e.target.checked ? "1" : "0"); renderKeep(); });
 $("#keep-body").addEventListener("change", e => {
   const tr = e.target.closest("tr"); if (!tr) return;
   const row = +tr.dataset.row; e.target.checked ? done.add(row) : done.delete(row);

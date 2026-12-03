@@ -4,8 +4,9 @@ Usage:
     uv run relic_opt.py                 # optimize every character, relics read from your save in %APPDATA%\\Nightreign
     uv run relic_opt.py --sync          # add new effect/curse IDs to every prefs file (weight 0)
     uv run relic_opt.py SOURCE ...      # SOURCE: a NR0000.sl2 save, or an all_relics_exported_YYYYMMDD.xlsx export
-Options: --character NAME (default: all), --mode don|normal (default: each file's `mode`), --prefs FILE,
-         --top N, --vessel TEXT (only vessels whose name contains TEXT), --per-vessel N, --slot NAME|N (save slot)
+Options: --character PROFILE (default: all; e.g. Raider, "Raider (Mage)"), --mode don|normal (default: each file's `mode`), --prefs FILE,
+         --top N, --vessel TEXT (only vessels whose name contains TEXT), --per-vessel N, --slot NAME|N (save slot),
+         --owned-only (default: also assume every guaranteed relic you don't have yet)
 
 Modes: "don" (Deep of Night) fills 3 normal + 3 deep slots; "normal" fills only the 3 normal slots, never deep relics.
 
@@ -33,8 +34,51 @@ PREFS_DIR = Path(__file__).with_name("prefs")
 MODES = ("don", "normal")
 
 
-def prefs_path(character):
-    return PREFS_DIR / f"{character.lower()}.toml"
+def profiles():
+    """Profile name -> prefs file. A file is a nightfarer's base profile ("Wylder"), or, with a top-level
+    `variant = "Halo Scythe"`, a special build of it ("Wylder (Halo Scythe)") with its own weights. Ordered by
+    CHARACTERS, each base before its variants."""
+    found = []
+    for path in PREFS_DIR.glob("*.toml"):
+        p = tomllib.loads(path.read_text(encoding="utf-8"))
+        c, v = p.get("character", "Raider"), p.get("variant")
+        if c in CHARACTERS:
+            found.append((CHARACTERS.index(c), v is not None, v or "", f"{c} ({v})" if v else c, path))
+    return {name: path for *_, name, path in sorted(found)}
+
+
+def prefs_path(profile):
+    return profiles().get(profile) or PREFS_DIR / f"{profile.lower()}.toml"
+
+
+def guaranteed_relics(relics):
+    """Every fixed-effect relic in the game (EquipParamAntique names its effects: remembrance rewards, Nightlord and
+    event relics, shop relics...) that isn't in `relics`, as relic dicts with negative rows (-relic id). Solves assume
+    you have them all; they're never listed to keep or sell (you can't sell them). A relic whose effects match one you
+    have or one already added (Witch's Brooch / Cracked Witch's Brooch) is left out."""
+    t, out = sl2_reader.Tables(), []
+    owned = {r.get("relic_id") for r in relics}
+    key = lambda color, deep, effects: (color, deep, tuple(sorted(effects)))
+    seen = {key(r["color"], r["deep"], [e for e, *_ in r["effects"]]) for r in relics if t.fixed_effects.get(r.get("relic_id"))}
+    for rid in sorted(t.fixed_effects):
+        effects = [rules.canon(e) for e in t.fixed_effects[rid]]
+        if rid in owned or not effects or rid >= 100000:   # 7xxxxxx: unnamed one-effect test entries, not real relics
+            continue
+        name, color, deep = t.relic(rid)
+        if rid not in t.relic_names:
+            continue
+        k = key(color, deep, effects)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(dict(row=-rid, ref="guaranteed ", name=clean(name), color=color, deep=deep, relic_id=rid,
+                        salable=False, effects=[(e, clean(t.effect(e)), None, None) for e in effects]))
+    return out
+
+
+def with_guaranteed(relics):
+    """`relics` plus every guaranteed relic you don't have (listed first, so an identical copy is credited to it)."""
+    return guaranteed_relics(relics) + relics
 
 
 def clean(s):
@@ -68,7 +112,8 @@ def load_relics(path=None, slot=None):
         name = clean(r["Relic Name"])
         rid = int(r["Item ID"]) & 0x00FFFFFF
         deep = tables.relics[rid][1] == "1" if rid in tables.relics else name.startswith("Deep")
-        relics.append(dict(row=idx + 2, ref="row ", name=name, color=r["Relic Color"], deep=deep, effects=effects))
+        relics.append(dict(row=idx + 2, ref="row ", name=name, color=r["Relic Color"], deep=deep, effects=effects,
+                           relic_id=rid, salable=tables.salable.get(rid, True)))
     return relics
 
 
@@ -99,6 +144,8 @@ class Prefs:
         p = data if data is not None else tomllib.loads(Path(path).read_text(encoding="utf-8"))
         self.raw = p
         self.character = p.get("character", "Raider")
+        self.variant = p.get("variant")
+        self.profile = f"{self.character} ({self.variant})" if self.variant else self.character
         self.mode = p.get("mode", "don")
         if self.mode not in MODES:
             sys.exit(f"prefs: mode must be one of {MODES}, not {self.mode!r}")
@@ -302,7 +349,8 @@ def fmt_relic(slot, t, prefs, vessel):
     colors = vessel["normal"] + vessel["deep"]
     label = f"{'D' if t['deep'] else 'N'}{slot + 1}"
     eff = " | ".join(n + (f" <<{cn}>>" if cn else "") for _, n, _, cn in t["effects"])
-    rows = f"{t['ref']}{t['rows'][0]}" + (f" (dupes: {', '.join(map(str, t['rows'][1:]))})" if len(t["rows"]) > 1 else "")
+    rows = "guaranteed" if t["rows"][0] < 0 else \
+        f"{t['ref']}{t['rows'][0]}" + (f" (dupes: {', '.join(map(str, t['rows'][1:]))})" if len(t["rows"]) > 1 else "")
     return f"  {label} [{colors[slot]}] {rows:<10} {t['name']}: {eff}"
 
 
@@ -359,7 +407,7 @@ def run(export, relics, path, a):
         return sync(path, prefs, export)
     deep = (a.mode or prefs.mode) == "don"
     mode_name = "Deep of Night" if deep else "normal expedition"
-    print("#" * 20, f"{prefs.character} - {mode_name} - {path}", "#" * 20, "\n")
+    print("#" * 20, f"{prefs.profile} - {mode_name} - {path}", "#" * 20, "\n")
     if prefs.unknown_effects or prefs.unknown_curses:
         print(f"WARNING: {len(prefs.unknown_effects)} effects scored 0 and {len(prefs.unknown_curses)} curses scored "
               f"{prefs.unknown_curse_weight} because they're not in prefs. Run with --sync to add them:")
@@ -395,27 +443,33 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("export", nargs="?", help="NR0000.sl2 or .xlsx export (default: your save in %%APPDATA%%\\Nightreign)")
     ap.add_argument("--slot", help="save slot: player name or index (default: the one with the most relics)")
-    ap.add_argument("--character", default="all", help="one nightfarer, or 'all' (every prefs/*.toml)")
+    ap.add_argument("--character", default="all",
+                    help="one profile, e.g. Raider or 'Raider (Mage)', or 'all' (every prefs/*.toml)")
     ap.add_argument("--prefs", help="use this prefs file instead of prefs/<character>.toml")
     ap.add_argument("--mode", choices=MODES, help="don = 3 normal + 3 deep slots; normal = 3 normal slots only")
     ap.add_argument("--top", type=int)
     ap.add_argument("--per-vessel", type=int)
     ap.add_argument("--vessel", help="only vessels whose name contains this text")
     ap.add_argument("--sync", action="store_true", help="append unknown effect/curse IDs to prefs and exit")
+    ap.add_argument("--owned-only", action="store_true",
+                    help="only relics you own (default: also every guaranteed relic you don't have yet)")
     a = ap.parse_args()
 
-    have = [c for c in CHARACTERS if prefs_path(c).exists()]
+    have = profiles()
     if a.prefs:
         paths = [Path(a.prefs)]
     elif a.character.lower() == "all":
-        paths = [prefs_path(c) for c in have]
+        paths = list(have.values())
     else:
         name = next((c for c in have if c.lower() == a.character.lower()), None)
         if not name:
             sys.exit(f"no prefs file for {a.character!r}; have: {', '.join(have)}")
-        paths = [prefs_path(name)]
-    relics = load_relics(a.export, a.slot)
-    print(f"{len(relics)} relics from {a.export or sl2_reader.default_save()}\n")
+        paths = [have[name]]
+    owned = load_relics(a.export, a.slot)
+    relics = owned if a.owned_only else with_guaranteed(owned)
+    print(f"{len(owned)} relics from {a.export or sl2_reader.default_save()}"
+          + ("" if a.owned_only else f", plus {len(relics) - len(owned)} guaranteed relics you don't have (assumed; shown "
+                                     f"as 'guaranteed'; --owned-only for the builds you can make now)") + "\n")
     for path in paths:
         run(a.export, relics, path, a)
 
