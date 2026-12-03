@@ -136,7 +136,7 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 7331500 = 0     # Improved Spear Attack Power
 7331400 = 0     # Improved Flail Attack Power
 7331300 = 6     # Improved Great Hammer Attack Power
-7331200 = 6     # Improved Hammer Attack Power
+7331200 = 5     # Improved Hammer Attack Power
 7331100 = 0     # Improved Greataxe Attack Power
 7331000 = 0     # Improved Axe Attack Power
 7330900 = 0     # Improved Heavy Thrusting Sword Attack Power
@@ -214,11 +214,11 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 6623000 = 1     # Lightning-Shrouding Cracked Tear in possession at start of expedition
 6622900 = 1     # Magic-Shrouding Cracked Tear in possession at start of expedition
 6622800 = 1     # Flame-Shrouding Cracked Tear in possession at start of expedition
-6622700 = 1     # Stonebarb Cracked Tear in possession at start of expedition
+6622700 = 0.5   # Stonebarb Cracked Tear in possession at start of expedition
 6622600 = 1     # Cerulean Hidden Tear in possession at start of expedition
 6622500 = 1     # Crimsonwhorl Bubbletear in possession at start of expedition
 6622400 = 1     # Twiggy Cracked Tear in possession at start of expedition
-6622300 = 1     # Leaden Hardtear in possession at start of expedition
+6622300 = 0.5   # Leaden Hardtear in possession at start of expedition
 6623200 = 0     # Greenspill Crystal Tear in possession at start of expedition
 6622200 = 1     # Ruptured Crystal Tear in possession at start of expedition
 6622100 = 1     # Windy Crystal Tear in possession at start of expedition
@@ -274,18 +274,18 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 6647400 = -6    # [Undertaker] Improved Dexterity, Reduced Vigor and Faith
 6647500 = -6    # [Undertaker] Improved Mind and Faith, Reduced Strength
 7036800 = 6     # [Undertaker] Activating Ultimate Art increases attack power
-7036900 = 5     # [Undertaker] Attack power increased by landing the final blow of a chain attack
+7036900 = 8     # [Undertaker] Attack power increased by landing the final blow of a chain attack
 7037000 = 6     # [Undertaker] Physical attacks boosted while assist effect from incantation is active for self
 7037300 = 3     # [Undertaker] Contact with allies restores their HP while Ultimate Art is activated
 # --- Damage negation & resistances
 7037800 = 3     # Occasionally Nullify Attacks When Damage Negation is Lowered
-7240000 = 9     # Improved Poise & Damage Negation When Knocked Back by Damage
+7240000 = 5     # Improved Poise & Damage Negation When Knocked Back by Damage
 # --- Healing & recovery
 7005600 = 8     # Partial HP Restoration upon Post-Damage Attacks (rally; +1/+2 tiers derived)
 6030200 = 0.5   # HP restored when using medicinal boluses, etc. +1
 6035100 = 1.5   # Critical Hit Boosts Stamina Recovery Speed +1
 6160000 = 0.5   # HP Restoration upon Thrusting Counterattack +1
-7010200 = 8     # Flask Also Heals Allies
+7010200 = 7.5   # Flask Also Heals Allies
 7012200 = 3     # Slowly restore HP for self and nearby allies when HP is low
 7030200 = 0.3   # HP restored when using medicinal boluses, etc.
 7035100 = 0.5   # Critical Hit Boosts Stamina Recovery Speed
@@ -307,10 +307,10 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 7000290 = 1.5   # Increased Maximum Stamina
 # --- Team support
 7050000 = 0.5   # Raised stamina recovery for nearby allies, but not for self
-7050100 = 7     # Items confer effect to all nearby allies
+7050100 = 3.5   # Items confer effect to all nearby allies
 # --- Attack power
 7032200 = 4     # Taking attacks improves attack power
-7037600 = 5     # Successive Attacks Boost Attack Power
+7037600 = 10    # Successive Attacks Boost Attack Power
 6030900 = 0.6   # Physical attack power increases after using grease items +1
 6030901 = 0.8   # Physical attack power increases after using grease items +2
 6260000 = 0.5   # Attack power up when facing poison-afflicted enemy +1

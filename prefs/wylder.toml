@@ -270,11 +270,11 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 
 [once]
 # --- Wylder
-6500000 = 3     # [Wylder] Character Skill inflicts Blood Loss
-6640000 = -3    # [Wylder] Improved Mind, Reduced Vigor
+6500000 = 4.5   # [Wylder] Character Skill inflicts Blood Loss
+6640000 = -0.5  # [Wylder] Improved Mind, Reduced Vigor
 6640100 = -8    # [Wylder] Improved Intelligence and Faith, Reduced Strength and Dexterity
-7010500 = 2     # [Wylder] Art activation spreads fire in area
-7020000 = 4     # [Wylder] Standard attacks enhanced with fiery follow-ups when using Character Skill (greatsword only)
+7010500 = 13    # [Wylder] Art activation spreads fire in area
+7020000 = 4.5   # [Wylder] Standard attacks enhanced with fiery follow-ups when using Character Skill (greatsword only)
 7032400 = 12.5  # [Wylder] Art gauge greatly filled when ability is activated
 7033200 = 14    # [Wylder] +1 additional Character Skill use
 # --- Damage negation & resistances
@@ -327,7 +327,7 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 7035900 = 0.5   # Switching Weapons Boosts Attack Power
 7037700 = 0     # Status Ailment Gauges Slowly Increase Attack Power
 7060000 = 3     # Attack power increased for each evergaol prisoner defeated
-7060200 = 7.5   # Attack power increased for each Night Invader defeated
+7060200 = 10    # Attack power increased for each Night Invader defeated
 7260000 = 0.5   # Attack power up when facing poison-afflicted enemy
 7260300 = 0.5   # Attack power up when facing scarlet rot-afflicted enemy
 7260400 = 0.5   # Attack power up when facing frostbite-afflicted enemy

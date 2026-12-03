@@ -304,7 +304,7 @@ derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
 7000290 = 1.5   # Increased Maximum Stamina
 # --- Team support
 7050000 = 0.5   # Raised stamina recovery for nearby allies, but not for self
-7050100 = 7     # Items confer effect to all nearby allies
+7050100 = 3.5   # Items confer effect to all nearby allies
 # --- Attack power
 7032200 = 4     # Taking attacks improves attack power
 7037600 = 5     # Successive Attacks Boost Attack Power
@@ -324,7 +324,7 @@ derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
 7035900 = 0.5   # Switching Weapons Boosts Attack Power
 7037700 = 0     # Status Ailment Gauges Slowly Increase Attack Power
 7060000 = 3     # Attack power increased for each evergaol prisoner defeated
-7060200 = 7.5   # Attack power increased for each Night Invader defeated
+7060200 = 10    # Attack power increased for each Night Invader defeated
 7260000 = 0.5   # Attack power up when facing poison-afflicted enemy
 7260300 = 0.5   # Attack power up when facing scarlet rot-afflicted enemy
 7260400 = 0.5   # Attack power up when facing frostbite-afflicted enemy

@@ -273,13 +273,13 @@ derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
 6642100 = -6    # [Ironeye] Improved Vigor and Strength, Reduced Dexterity
 7034600 = 2     # [Ironeye] Art Charge Activation Adds Poison Effect
 7034700 = 1     # [Ironeye] Boosts thrusting counterattacks after executing Art
-7270100 = 6     # [Ironeye] +1 additional Character Skill use
+7270100 = 10    # [Ironeye] +1 additional Character Skill use
 7280000 = 4     # [Ironeye] Extends duration of weak point
 # --- Damage negation & resistances
 7037800 = 3     # Occasionally Nullify Attacks When Damage Negation is Lowered
 7240000 = 5     # Improved Poise & Damage Negation When Knocked Back by Damage
 # --- Healing & recovery
-7005600 = 3     # Partial HP Restoration upon Post-Damage Attacks (rally; +1/+2 tiers derived)
+7005600 = 5     # Partial HP Restoration upon Post-Damage Attacks (rally; +1/+2 tiers derived)
 6030200 = 0.5   # HP restored when using medicinal boluses, etc. +1
 6035100 = 1.5   # Critical Hit Boosts Stamina Recovery Speed +1
 6160000 = 0.5   # HP Restoration upon Thrusting Counterattack +1
@@ -325,7 +325,7 @@ derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
 7035900 = 0.5   # Switching Weapons Boosts Attack Power
 7037700 = 0     # Status Ailment Gauges Slowly Increase Attack Power
 7060000 = 3     # Attack power increased for each evergaol prisoner defeated
-7060200 = 7.5   # Attack power increased for each Night Invader defeated
+7060200 = 11    # Attack power increased for each Night Invader defeated
 7260000 = 2     # Attack power up when facing poison-afflicted enemy
 7260300 = 0.5   # Attack power up when facing scarlet rot-afflicted enemy
 7260400 = 0.5   # Attack power up when facing frostbite-afflicted enemy

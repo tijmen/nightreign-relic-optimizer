@@ -292,7 +292,7 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 7082800 = 0.5   # Max HP Up with 3+ Medium Shields Equipped
 7082900 = 0.5   # Max HP Up with 3+ Greatshields Equipped
 7090100 = 1.5   # Defeating enemies restores HP for allies but not for self
-7090300 = 3     # Defeating enemies near Totem Stela restores HP
+7090300 = 5     # Defeating enemies near Totem Stela restores HP
 7100110 = 3.8   # Stamina Recovery upon Landing Attacks +1
 7150000 = 0     # Guard counter is given a boost based on current HP
 7160000 = 0     # HP Restoration upon Thrusting Counterattack
