@@ -465,10 +465,10 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 # --- Skill / Art gauge
 6030600 = 0     # Successful guarding fills more of the Art gauge +1
 6030800 = 0.5   # Critical hits fill more of the Art gauge +1
-6090000 = 4     # Defeating enemies fills more of the Art gauge +1
+6090000 = 4.5   # Defeating enemies fills more of the Art gauge +1
 7030600 = 0     # Successful guarding fills more of the Art gauge
-7030800 = 0     # Critical hits fill more of the Art gauge
-7090000 = 3     # Defeating enemies fills more of the Art gauge
+7030800 = 0.5   # Critical hits fill more of the Art gauge
+7090000 = 3.5   # Defeating enemies fills more of the Art gauge
 # --- Starting items & armament skill changes
 7120900 = 1     # Stonesword Key in possession at start of expedition
 7122700 = 0.5   # Changes compatible armament's skill to Glintblade Phalanx at start of expedition
