@@ -359,7 +359,7 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 6632700 = -4    # Dormant Power Helps Discover Small Shields
 6632800 = -4    # Dormant Power Helps Discover Medium Shields
 6632900 = -4    # Dormant Power Helps Discover Greatshields
-6633000 = 1     # Dormant Power Helps Discover Staves
+6633000 = 8     # Dormant Power Helps Discover Staves
 6633100 = -4    # Dormant Power Helps Discover Sacred Seals
 7080000 = 0     # Improved Attack Power with 3+ Daggers Equipped
 7080100 = 0     # Improved Attack Power with 3+ Straight Swords Equipped
