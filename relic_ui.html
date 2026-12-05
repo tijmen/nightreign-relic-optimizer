@@ -157,7 +157,7 @@ body:not(.tab-keep) #keep { display: none; }
     <div class="toolbar">
       <input type="search" id="q" placeholder="Filter by name or ID…" autocomplete="off">
       <select id="kind">
-        <option value="">All</option><option value="eff">Effects</option><option value="curse">Curses</option><option value="derived">Derived</option>
+        <option value="">All</option><option value="eff">Effects</option><option value="curse">Curses</option><option value="derived">Derived</option><option value="syn">Synergies</option>
       </select>
       <label class="chk"><input type="checkbox" id="nonzero"> Nonzero</label>
       <label class="chk"><input type="checkbox" id="modonly"> Edited</label>
@@ -238,7 +238,15 @@ function render() {
   const idx = S.entries.map((e, i) => [i, e]);
   section("Effects", idx.filter(([, e]) => e.kind !== "curse" && !e.derived));
   section("Curses", idx.filter(([, e]) => e.kind === "curse" && !e.derived));
-  section("Derived", idx.filter(([, e]) => e.derived));
+  rows.push(`<tr class="cat" data-cat="Synergies"><td colspan="4">Synergies · extra points when both halves of a pair are in the build (once per pair)</td></tr>`);
+  S.synergies.forEach((s, j) => {
+    const tip = s.pairs.length ? s.pairs.join("\n") : "no pairs among your relics for this profile";
+    rows.push(`<tr class="row syn" id="r-s${s.key}" data-s="${j}" data-kind="syn">
+      <td class="w"><input type="number" step="0.5" data-s="${j}" value="${s.w}" ${s.min !== null ? `min="${s.min}"` : ""} class="${cls(s.w)}"></td>
+      <td class="name">${esc(s.desc)} <small>${s.key}</small>
+        <div class="ref rule" title="${esc(tip)}">default ${fmt(s.default)} · ${s.pairs.length} pair${s.pairs.length === 1 ? "" : "s"} among your relics${s.pairs.length ? ` (hover to list)` : ""}${s.min !== null ? " · can't be negative (only one Dormant Power / starting armament applies)" : ""}</div></td>
+      <td class="stk">once</td><td class="inv"></td></tr>`);
+  });
   $("#tbody").innerHTML = rows.join("");
   filter();
 }
@@ -258,10 +266,11 @@ function renderVessels() {
 function showExp() { for (const b of $("#exp").children) b.classList.toggle("on", b.dataset.x === expedition); }
 const dots = (n, d) => `<span class="dots">${[...n].map(c => `<span class="dot ${c}"></span>`).join("")}${d ? `<span class="sep"></span>` : ""}${[...d].map(c => `<span class="dot ${c}"></span>`).join("")}</span>`;
 
+function synMod(j) { return S.synergies[j].w !== orig.synergies[j].w; }
 function isMod(i) { const a = S.entries[i], b = orig.entries[i]; return !a.derived && (a.w !== b.w || a.kind !== b.kind); }
 function dirty() {
   return S.entries.some((_, i) => isMod(i)) || JSON.stringify(S.damage_model) !== JSON.stringify(orig.damage_model)
-    || S.curse_count_penalty !== orig.curse_count_penalty || S.vessels.some((v, i) => v.on !== orig.vessels[i].on);
+    || S.curse_count_penalty !== orig.curse_count_penalty || S.synergies.some((_, j) => synMod(j)) || S.vessels.some((v, i) => v.on !== orig.vessels[i].on);
 }
 
 function filter() {
@@ -269,7 +278,10 @@ function filter() {
   const visCats = new Set();
   for (const tr of document.querySelectorAll("tr.row")) {
     let e, mod;
-    {
+    if (tr.dataset.s !== undefined) {
+      const s = S.synergies[+tr.dataset.s]; mod = synMod(+tr.dataset.s);
+      e = { w: s.w, name: s.desc + " " + s.key, id: "", rule: s.pairs.join(" ") };
+    } else {
       const i = +tr.dataset.i; e = S.entries[i]; mod = isMod(i);
       const f = document.getElementById("f-" + key(e)), bad = e.ref_kind && e.kind !== e.ref_kind;
       if (f) { f.classList.toggle("hidden", !bad); f.textContent = bad ? `sheet says: ${e.ref_kind === "stack" ? "stacks" : "once"}` : ""; }
@@ -290,7 +302,12 @@ function changed() { filter(); clearTimeout(timer); timer = setTimeout(solve, 25
 
 $("#tbody").addEventListener("input", ev => {
   const t = ev.target;
-  if (t.type === "number") {
+  if (t.type === "number" && t.dataset.s !== undefined) {
+    let w = parseFloat(t.value); if (Number.isNaN(w)) return;
+    const s = S.synergies[+t.dataset.s];
+    if (s.min !== null && w < s.min) { w = s.min; t.value = w; }
+    s.w = w; t.className = cls(w); changed();
+  } else if (t.type === "number") {
     const w = parseFloat(t.value); if (Number.isNaN(w)) return;
     S.entries[+t.dataset.i].w = w;
     t.className = cls(w); changed();
@@ -339,6 +356,7 @@ $("#save").addEventListener("click", async () => {
 function payload() {
   return { entries: S.entries.filter(e => !e.derived).map(e => ({ id: e.id, kind: e.kind, w: e.w, name: e.name, cat: e.cat })),
     damage_model: S.damage_model, curse_count_penalty: S.curse_count_penalty,
+    synergies: Object.fromEntries(S.synergies.map(s => [s.key, s.w])),
     vessels: S.vessels, mode, n: +$("#n").value, character: S.character, expedition,
     guaranteed: $("#guar").checked };
 }
@@ -382,8 +400,8 @@ function showResults(builds) {
       <div class="lab"><span class="dot ${s.color}"></span>${s.label}</div>
       <div><div class="rel">${esc(s.name)} <small>${s.rows[0] < 0 ? "guaranteed, not owned yet" : `${esc(s.ref)}${s.rows[0]}${s.rows.length > 1 ? ` (dupes: ${s.rows.slice(1).join(", ")})` : ""}`}</small></div>
       ${s.effects.map(e => `<div class="eff" data-k="e${e.id}" title="${esc(e.note)}"><span class="b ${cls(e.w)}">${fmt(e.w)}</span><span class="n">${esc(e.name)}</span>
-          ${/^(duplicate|inert|exclusive)/.test(e.note) ? `<span class="note">${esc(e.note)}</span>` : ""}</div>
-        ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span><span class="n">${esc(e.curse.name)}</span></div>` : ""}`).join("")}
+          ${/^(duplicate|inert|exclusive)/.test(e.note) ? `<span class="note">${esc(e.note)}</span>` : ""}${e.syn ? `<span class="note">${esc(e.syn)}</span>` : ""}</div>
+        ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span><span class="n">${esc(e.curse.name)}</span>${e.curse.syn ? `<span class="note">${esc(e.curse.syn)}</span>` : ""}</div>` : ""}`).join("")}
       </div></div>`).join("")}
   </div>`).join("");
   prevTop = top;
@@ -401,17 +419,18 @@ $("#results").addEventListener("click", e => {
 });
 
 // ---------------------------------------------------------------- Keep & sell tab
-let mains = null, keepSeq = 0, keepTimer = null, keepLoaded = false, lastKeep = null;
+let mains = null, keepSeq = 0, keepTimer = null, keepLoaded = null, lastKeep = null;
 const done = new Set();   // rows ticked off in this page view
+const keepEdits = () => S && dirty() ? S : null;   // the Builds tab's unsaved edits, used in place of that prefs file
 function tab(t) {
   document.body.classList.toggle("tab-keep", t === "keep");
   for (const b of $("#tabs").children) b.classList.toggle("on", b.dataset.t === t);
-  store.set("tab", t);
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
   if (t !== "keep") return;
   renderMains();
-  $("#keep-unsaved").textContent = S && dirty() ? ` Your unsaved ${S.character} edits are not included.` : "";
-  if (!keepLoaded) keepRun();
+  const e = keepEdits();
+  $("#keep-unsaved").textContent = e ? ` Uses your unsaved ${e.character} edits from the Builds tab.` : "";
+  if (keepLoaded !== JSON.stringify(e)) keepRun();   // first visit, or the edits changed since the last run
 }
 $("#tabs").addEventListener("click", e => { if (e.target.dataset.t) tab(e.target.dataset.t); });
 function renderMains() {
@@ -431,14 +450,14 @@ $("#mains").addEventListener("change", e => {
 });
 $("#keep-run").addEventListener("click", keepRun);
 async function keepRun() {
-  const my = ++keepSeq; keepLoaded = true;
+  const my = ++keepSeq, edits = keepEdits(); keepLoaded = JSON.stringify(edits);
   $("#keep-status").textContent = "Working out every profile's builds…";
   let r;
-  try { r = await (await fetch("/api/keep?mains=" + encodeURIComponent(mains.join(",")))).json(); }
+  try { r = await (await fetch("/api/keep", { method: "POST", body: JSON.stringify({ mains, edits }) })).json(); }
   catch (e) { r = { error: String(e) }; }
   if (my !== keepSeq) return;   // mains changed meanwhile
   if (r.error) { lastKeep = null; $("#keep-status").textContent = "Error"; $("#keep-body").innerHTML = `<div class="err" style="padding:12px">${esc(r.error)}</div>`; return; }
-  $("#keep-status").textContent = `${r.source} · ${(r.ms / 1000).toFixed(1)} s`;
+  $("#keep-status").textContent = `${r.source}${r.edited ? ` + unsaved ${r.edited} edits` : ""} · ${(r.ms / 1000).toFixed(1)} s`;
   lastKeep = r; renderKeep();
 }
 function renderKeep() {
@@ -472,7 +491,7 @@ $("#keep-body").addEventListener("change", e => {
   tr.classList.toggle("done", e.target.checked);
 });
 
-load().then(() => tab(["#keep", "#builds"].includes(location.hash) ? location.hash.slice(1) : store.get("tab") || "builds"));
+load().then(() => tab(location.hash === "#keep" ? "keep" : "builds"));   // a refresh keeps the tab (URL hash)
 </script>
 </body>
 </html>

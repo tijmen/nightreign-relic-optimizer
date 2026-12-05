@@ -7,6 +7,8 @@ Reads your save (read-only), including each relic's in-game favorite flag. A rel
     relic you don't own yet (a fixed-effect relic from a remembrance, a Nightlord, an event or the shop;
     relic_opt.guaranteed_relics), or
   * on its own it scores >= --keep-score (12) for a main.
+Ties count: every loadout that scores the same as the last one kept (the 3rd overall, a vessel's best, ...) is kept
+too, so which of several equally good loadouts the solver happens to return never decides what you sell.
 A profile is a nightfarer (prefs/<name>.toml) or a special build of one (a prefs file with `variant = "..."`).
 Only relics you can sell are listed: guaranteed relics take build slots but never need a favorite.
 Identical copies count: if a loadout needs 2 copies of a relic and you've favorited 1, one more is listed.
@@ -27,6 +29,7 @@ import sl2_reader as s
 
 HERE = Path(__file__).parent
 MODE_NAME = {"don": "DoN", "normal": "Normal"}
+TIE = 1e-6   # scores this close are a tie: every build tied with the last one kept is kept too
 
 
 def favorites(path, slot=None):
@@ -58,8 +61,9 @@ def favorites(path, slot=None):
     return {row for row, (_, fav) in enumerate(entries, 1) if fav}, len(entries)
 
 
-def load_prefs(profile, rel):
-    return ro.Prefs(None, rel, tomllib.loads(ro.prefs_path(profile).read_text(encoding="utf-8")))
+def load_prefs(profile, rel, raw=None):
+    """A profile's Prefs: from `raw` (parsed prefs, e.g. the web UI's unsaved edits) if given, else its file."""
+    return ro.Prefs(None, rel, raw or tomllib.loads(ro.prefs_path(profile).read_text(encoding="utf-8")))
 
 
 def solve(job):
@@ -68,10 +72,10 @@ def solve(job):
       * its best loadout on every vessel (a main's top `per_vessel`) if you also had every guaranteed relic you don't
         own yet (those take slots but never count as kept, so a relic one of them would displace isn't kept for it).
     Each vessel's solutions are computed once and shared."""
-    profile, mode, top, per_vessel, main, path, slot = job
+    profile, mode, top, per_vessel, main, path, slot, raw = job
     rel = ro.load_relics(path, slot)
     pool = ro.with_guaranteed(rel)
-    p = load_prefs(profile, pool)
+    p = load_prefs(profile, pool, raw)
     deep, out, m = mode == "don", [], MODE_NAME[mode]
     used = lambda build: Counter(t["rows"][0] for _, t in build if t["rows"][0] > 0)
 
@@ -96,44 +100,53 @@ def solve(job):
     own = Streams(rel)
     plus = Streams(pool)
     for n in plus.it:
-        for i in range(per_vessel if main else 1):
-            x = plus.nth(n, i)
-            if x is None:
+        k, i = per_vessel if main else 1, 0
+        while (x := plus.nth(n, i)) is not None:
+            if i >= k and x[0] < plus.nth(n, k - 1)[0] - TIE:
                 break
-            out.append((f"{profile} {m} {'best' if i == 0 else f'#{i + 1}'} on {n}{note(x[1])}", used(x[1])))
+            rank = "best" if i == 0 else f"#{i + 1}"
+            tie = f" (tied with {'best' if k == 1 else f'#{k}'})" if i >= k else ""
+            out.append((f"{profile} {m} {rank} on {n}{tie}{note(x[1])}", used(x[1])))
+            i += 1
     # top N overall from owned relics; the same relics on several vessels count once (as in relic_opt.best_builds)
-    nxt, seen = {n: 0 for n in own.it}, set()
-    while len(seen) < top:
+    nxt, seen, cut = {n: 0 for n in own.it}, set(), None
+    while True:
         cands = [(x[0], n) for n in own.it if (x := own.nth(n, nxt[n]))]
         if not cands:
             break
-        _, n = max(cands)
+        sc, n = max(cands)
+        if cut is not None and sc < cut - TIE:
+            break
         u = used(own.got[n][nxt[n]][1])
         nxt[n] += 1
         key = frozenset(u.items())
         if key not in seen:
             seen.add(key)
-            out.append((f"{profile} {m} #{len(seen)} overall", u))
+            tie = f" (tied with #{top})" if len(seen) > top else ""
+            out.append((f"{profile} {m} #{len(seen)} overall{tie}", u))
+            if len(seen) == top:
+                cut = sc
     return out
 
 
-def standalone_scores(rel, chars):
-    """row -> {character: score of that relic alone}."""
+def standalone_scores(rel, chars, raws=None):
+    """row -> {character: score of that relic alone}. `raws`: {profile: parsed prefs} to use instead of its file."""
     sc = defaultdict(dict)
     for c in chars:
-        p = load_prefs(c, rel)
+        p = load_prefs(c, rel, (raws or {}).get(c))
         for t in ro.relic_types(rel, p):
-            v = t["linear"] + sum(max(p.once[e], 0) for e in t["once_ids"]) + sum(max(p.groups[x][1], 0) for x in t["groups"])
+            v = ro.score([t], p)[0]   # synergies count only if the relic holds both halves
             for row in t["rows"]:
                 sc[row][c] = v
     return sc
 
 
-def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, main_per_vessel=3, workers=8):
+def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, main_per_vessel=3, workers=8, raws=None):
     """The relics to favorite, and the favorited ones you could unfavorite and sell. `path`: a save (default: yours) or
     an .xlsx export (no favorite flags: none counted). Returns dict(keep=[relic dict + reasons], unfavorite=[same],
     total, favorited, unsellable, sell, mains, keep_score, top, source, has_favorites). `sell` counts sellable relics
-    that are neither favorited nor listed; unfavoriting the `unfavorite` list adds those to it."""
+    that are neither favorited nor listed; unfavoriting the `unfavorite` list adds those to it. `raws`: {profile: parsed
+    prefs} used instead of those profiles' files (the web UI's unsaved edits)."""
     src = Path(path) if path else s.default_save()
     rel = ro.load_relics(str(src), slot)
     if src.suffix.lower() in (".sl2", ".co2"):
@@ -143,7 +156,8 @@ def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, m
         fav = set()
     chars = list(ro.profiles())
     mains = [c for c in mains if c in chars]
-    jobs = [(c, m, top, main_per_vessel, c in mains, str(src), slot) for c in chars for m in ro.MODES]
+    raws = raws or {}
+    jobs = [(c, m, top, main_per_vessel, c in mains, str(src), slot, raws.get(c)) for c in chars for m in ro.MODES]
     with ProcessPoolExecutor(min(workers, len(jobs))) as ex:
         results = [x for out in ex.map(solve, jobs) for x in out]
 
@@ -153,7 +167,7 @@ def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, m
             need[r] = max(need[r], x)
             reasons[r].append(why)
     sellable = [r for r in rel if r.get("salable", True)]   # guaranteed relics can't be sold: nothing to decide
-    sc = standalone_scores(sellable, mains)
+    sc = standalone_scores(sellable, mains, raws)
     key = lambda r: (r["color"], r["deep"], tuple(sorted((x, c or 0) for x, _, c, _ in r["effects"])))
     groups = defaultdict(list)
     for r in sellable:

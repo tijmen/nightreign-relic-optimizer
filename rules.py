@@ -10,6 +10,10 @@ Sources: the reference sheet (reference/useful_info.xlsx, "Stackable with self?"
                     % damage (points_per_pct_damage per 1%), Strength via the character's real stat scaling across levels.
                     With damage_model.derive_dex, Dexterity +n and the Dexterity curses are derived the same way.
                     A stat curse's [curses] weight, if listed, is added on top: it prices the other stat the curse lowers.
+  * Synergies     - flat bonuses/penalties for pairs present together (a status curse with All Resistances Down or its
+                    resistance, Dormant Power with its weapon class's effects, ...). SYNERGY_DEFAULTS, overridable in a
+                    prefs file's [synergies] table. These are judgment calls, not game facts, kept here with the rules
+                    because they're built from effect names.
 """
 import csv, json, math, re
 from pathlib import Path
@@ -54,12 +58,99 @@ STR_CURSES = {6830000: -3, 6830300: -3}              # Reduced Strength and Inte
 DEX_EFFECTS = {7000400: 1, 7000401: 2, 7000402: 3}   # Dexterity +1/2/3 (only with derive_dex)
 DEX_CURSES = {6830100: -3, 6830200: -3}              # Reduced Dexterity and Faith / Dexterity and Intelligence
 
+# Synergies: pairs of effects/curses worth extra points when both are in the build (once per pair, however many copies).
+# Flat defaults; a prefs file's [synergies] table overrides any of them (0 turns a rule off). Pairs are built from
+# effect names in synergies() below. Rules whose pairs include an exclusive effect (Dormant Power, starting armament)
+# must stay >= 0: only the exclusive effect that applies (the best one) scores its synergies.
+SYNERGY_DEFAULTS = {
+    "status_curse_all_resist_down": -4,   # X buildup curse + All Resistances Down
+    "status_curse_resist": 3,             # X buildup curse + Improved X Resistance
+    "status_curse_resist_plus1": 2,       # X buildup curse + Improved X Resistance +1
+    "dormant_attack_power": 5,            # Dormant Power Helps Discover X + Improved X Attack Power
+    "dormant_three_plus": 5,              # ... + Improved Attack Power with 3+ X Equipped
+    "dormant_hp_restoration": 2,          # ... + HP Restoration upon X Attacks
+    "dormant_fp_restoration": 1,          # ... + FP Restoration upon X Attacks
+    "hp_loss_below_max_hp_curse": -3,     # Continuous HP Loss + a "below max HP" curse
+    "hp_recovery_below_max_hp_curse": 2,  # Continuous HP Recovery + a "below max HP" curse
+    "armament_element_attack_up": 3,      # Starting armament deals <element> damage + <Element> Attack Power Up (any tier)
+    "armament_affinity_boost": 3,         # any starting armament element/status + Boosts Attack Power of Added Affinity Attacks
+    "armament_poison_vicinity": 2,        # starting poison (armament or skill) + Poison & Rot in Vicinity Increases Attack Power
+    "armament_poison_ironeye": 3,         # Starting armament inflicts poison + [Ironeye] skill heavy poison damage
+    "armament_frost_conceal": 1,          # Starting armament inflicts frost + Frostbite in Vicinity Conceals Self
+}
+SYNERGY_DESC = {
+    "status_curse_all_resist_down": "Status buildup curse + All Resistances Down",
+    "status_curse_resist": "Status buildup curse + Improved Resistance to that status",
+    "status_curse_resist_plus1": "Status buildup curse + Improved Resistance +1 to that status",
+    "dormant_attack_power": "Dormant Power Helps Discover X + Improved X Attack Power",
+    "dormant_three_plus": "Dormant Power Helps Discover X + Improved Attack Power with 3+ X Equipped",
+    "dormant_hp_restoration": "Dormant Power Helps Discover X + HP Restoration upon X Attacks",
+    "dormant_fp_restoration": "Dormant Power Helps Discover X + FP Restoration upon X Attacks",
+    "hp_loss_below_max_hp_curse": "Continuous HP Loss + Lower Attack / Poison / Rot Buildup When Below Max HP",
+    "hp_recovery_below_max_hp_curse": "Continuous HP Recovery + Lower Attack / Poison / Rot Buildup When Below Max HP",
+    "armament_element_attack_up": "Starting armament deals <element> damage + <Element> Attack Power Up (any tier)",
+    "armament_affinity_boost": "Any starting armament element/status + Boosts Attack Power of Added Affinity Attacks",
+    "armament_poison_vicinity": "Starting poison (armament, Poisonous Mist, Poison Moth Flight) + Poison & Rot in Vicinity Increases Attack Power",
+    "armament_poison_ironeye": "Starting armament inflicts poison + [Ironeye] Character Skill Inflicts Heavy Poison Damage on Poisoned Enemies",
+    "armament_frost_conceal": "Starting armament inflicts frost + Frostbite in Vicinity Conceals Self",
+}
+SYNERGY_EXCLUSIVE = {k for k in SYNERGY_DEFAULTS if k.startswith(("dormant_", "armament_"))}
+STATUS_ALIAS = {"Death": "Death Blight"}   # curse status name -> resistance status name
+
 DEFAULT_MODEL = dict(points_per_pct_damage=1.0, weapon="Raider's Greataxe", two_handed=0.0,
                      level_weights={"5": 1, "9": 2, "13": 2, "15": 3}, derive_dex=False)
 
 
 def canon(e):
     return ALIASES.get(e, e)
+
+
+def synergies(prefs):
+    """[(rule key, a, b)]: synergy pairs among the effects/curses in prefs' relics. Members are effect IDs, or -ID for a
+    curse. Effects for another character are left out; Dormant Power pairs only where the payoff weight is positive."""
+    eff = {e: n for e, n in prefs.names.items() if not prefs.inert(e)}
+    find = lambda pat: [e for e, n in eff.items() if re.search(pat, n)]
+    curse = lambda pat: [-c for c, n in prefs.curse_names.items() if re.search(pat, n)]
+    weight = lambda e: prefs.stack.get(e, prefs.once.get(e, 0))
+    out = []
+    pair = lambda key, xs, ys: out.extend((key, x, y) for x in xs for y in ys)
+
+    below = curse(r"^(Lower Attack|Poison Buildup|Rot Buildup) When Below Max HP$")
+    for c, n in prefs.curse_names.items():   # A: status curses vs resistances
+        m = re.match(r"^Taking Damage Causes (.+) Buildup$", n) or re.match(r"^(Poison|Rot) Buildup When Below Max HP$", n)
+        if m:
+            s = re.escape(STATUS_ALIAS.get(m[1], m[1]))
+            pair("status_curse_all_resist_down", [-c], curse(r"^All Resistances Down$"))
+            pair("status_curse_resist", [-c], find(rf"^Improved {s} Resistance$"))
+            pair("status_curse_resist_plus1", [-c], find(rf"^Improved {s} Resistance \+1$"))
+    for d, n in eff.items():                 # B: Dormant Power vs its weapon class
+        if m := re.match(r"^Dormant Power Helps Discover (.+)$", n):
+            p = m[1]
+            s = re.escape(p[:-1] if p.endswith("s") else p)
+            p = re.escape(p)
+            for key, pat in (("dormant_attack_power", rf"^Improved {s} Attack Power( \+\d)?$"),
+                             ("dormant_three_plus", rf"^Improved Attack Power with 3\+ {p} Equipped$"),
+                             ("dormant_hp_restoration", rf"^HP Restoration upon {s} Attacks$"),
+                             ("dormant_fp_restoration", rf"^FP Restoration upon {s} Attacks$")):
+                pair(key, [d], [e for e in find(pat) if weight(e) > 0])
+    pair("hp_loss_below_max_hp_curse", curse(r"^Continuous HP Loss$"), below)              # C
+    pair("hp_recovery_below_max_hp_curse", find(r"^Continuous HP Recovery$"), below)
+    for el in ("magic", "fire", "lightning", "holy"):                                      # D
+        pair("armament_element_attack_up", find(rf"^Starting armament deals {el} damage$"),
+             find(rf"^{el.capitalize()} Attack Power Up( \+\d)?$"))
+    pair("armament_affinity_boost", find(r"^Starting armament (deals|inflicts) "),
+         find(r"^Boosts Attack Power of Added Affinity Attacks$"))
+    pair("armament_poison_vicinity", find(r"^(Starting armament inflicts poison|Changes compatible armament's skill to "
+                                          r"(Poisonous Mist|Poison Moth Flight) at start of expedition)$"),
+         find(r"^Poison & Rot in Vicinity Increases Attack Power$"))
+    pair("armament_poison_ironeye", find(r"^Starting armament inflicts poison$"),
+         find(r"^\[Ironeye\] Character Skill Inflicts Heavy Poison Damage on Poisoned Enemies$"))
+    pair("armament_frost_conceal", find(r"^Starting armament inflicts frost$"), find(r"^Frostbite in Vicinity Conceals Self$"))
+    return out
+
+
+def label(prefs, k):
+    return prefs.curse_names.get(-k, str(-k)) if k < 0 else prefs.names.get(k, str(k))
 
 
 class DamageModel:
@@ -155,4 +246,25 @@ def apply(prefs):
                 notes[e] = f"Exclusive: {why}; only the best one counts"
     for a, c in ALIASES.items():
         notes[c] = (notes.get(c, "") + f" Also covers ID {a}.").strip()
+
+    # Synergies: an "all" group per pair; notes are keyed by member (-ID for a curse).
+    sw = {**SYNERGY_DEFAULTS, **prefs.raw.get("synergies", {})}
+    if bad := set(sw) - set(SYNERGY_DEFAULTS):
+        raise ValueError(f"[synergies]: unknown rule(s) {sorted(bad)}; known: {', '.join(SYNERGY_DEFAULTS)}")
+    if bad := {k for k in SYNERGY_EXCLUSIVE if sw[k] < 0}:
+        raise ValueError(f"[synergies]: {sorted(bad)} must be >= 0 (their pairs include effects that don't stack)")
+    prefs.synergies, prefs.synergy_rule, partners = set(), {}, {}
+    for key, a, b in synergies(prefs):
+        w = float(sw[key])
+        name = f"synergy: {label(prefs, a)} + {label(prefs, b)}"
+        prefs.synergy_rule.setdefault(name, key)   # every pair, including rules set to 0 (the editor lists them)
+        if not w or name in prefs.groups:
+            continue
+        prefs.groups[name] = ({a, b}, w, "all")
+        prefs.synergies.add(name)
+        for x, y in ((a, b), (b, a)):
+            partners.setdefault(x, {}).setdefault(w, []).append(label(prefs, y))
+    for k, by_w in partners.items():
+        txt = "; ".join(f"{w:+g} with " + ", ".join(sorted(ys)) for w, ys in sorted(by_w.items()))
+        notes[k] = (notes.get(k, "") + f" Synergy (once per pair, rules.py / [synergies]): {txt}.").strip()
     prefs.derived, prefs.rule_notes, prefs.model = derived, notes, model

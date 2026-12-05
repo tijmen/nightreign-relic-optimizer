@@ -19,6 +19,7 @@ import favorites
 import relic_opt as ro
 import rules
 
+SYN_LINE = re.compile(r"^(\w+)(\s*=\s*)(-?[\d.]+)(.*)$")
 LINE = re.compile(r"^(\d+)\s*=\s*(-?[\d.]+)\s*(?:#\s*(.*))?$")
 TABLE = re.compile(r"^\[([\w.]+)\]\s*(#.*)?$")
 VESSEL = re.compile(r'^(\s*)(#\s*)?(\{\s*name\s*=\s*"(.+?)",\s*normal\s*=\s*"(\w+)",\s*deep\s*=\s*"(\w+)"\s*\},?.*)$')
@@ -60,6 +61,9 @@ def save(path, st):
     vessels_on = {v["name"]: v["on"] for v in st["vessels"]}
     model = st.get("damage_model", {})
     out, moved, table = [], [], None
+    syn = {k: float(w) for k, w in st.get("synergies", {}).items()}   # written if changed or already in the file
+    file_syn = tomllib.loads(Path(path).read_text(encoding="utf-8")).get("synergies", {})
+    syn = {k: w for k, w in syn.items() if k in file_syn or w != rules.SYNERGY_DEFAULTS[k]}
     for line in lines:
         if m := TABLE.match(line):
             table = m.group(1)
@@ -73,6 +77,8 @@ def save(path, st):
                     moved.append((e, new))
                     continue
                 line = new
+        elif table == "synergies" and (m := SYN_LINE.match(line)) and m.group(1) in syn:
+            line = m.group(1) + m.group(2) + num(syn.pop(m.group(1))) + m.group(4)
         elif table is None and (m := re.match(r"^(curse_count_penalty\s*=\s*)(-?[\d.]+)(.*)$", line)):
             line = m.group(1) + num(st["curse_count_penalty"]) + m.group(3)
         elif table is None and (m := VESSEL.match(line)) and m.group(4) in vessels_on:
@@ -87,6 +93,14 @@ def save(path, st):
             out[start + 1:start + 1] = [f"# --- {e['cat']}", new]
         else:
             out.insert(hdr + 1, new)
+    if syn:   # rules not yet in the file: add them to [synergies] (created at the end if absent)
+        new = [f"{k} = {num(w):<5} # {rules.SYNERGY_DESC[k]}" for k, w in syn.items()]
+        at = next((i for i, l in enumerate(out) if l.strip() == "[synergies]"), None)
+        if at is None:
+            out += ["", "# Synergy pairs (rules.py SYNERGY_DEFAULTS; docs/details.md \"Synergies\"); 0 = off", "[synergies]"]
+            out += new
+        else:
+            out[at + 1:at + 1] = new
     Path(path).write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
@@ -142,35 +156,43 @@ class App:
                                 id=i, w=w, name=(prefs.curse_names if c else prefs.names).get(i, str(i)), derived=True,
                                 why=why, n=self.inv[(c, i, False)], d=self.inv[(c, i, True)]))
         for e in entries:   # reference-sheet row for the table, plus its stacking verdict and any game rule
-            e["rule"] = None if e["kind"] == "curse" else prefs.rule_notes.get(e["id"])
+            e["rule"] = prefs.rule_notes.get(-e["id"] if e["kind"] == "curse" else e["id"])
             r = ref["curses" if e["kind"] == "curse" else "effects"].get(str(e["id"]))
             e["ref"] = r and dict(sheet=r["sheet"], row=r["row"], desc=r["desc"], effect=r["effect"],
                                   stack=r["stack"], notes=r["notes"])
             e["ref_kind"] = None if e["kind"] == "curse" else ro.ref_kind(e["id"], ref)
         game = json.loads(rules.GAME_DATA.read_text(encoding="utf-8"))
+        sw = {**rules.SYNERGY_DEFAULTS, **raw.get("synergies", {})}
+        pairs = {k: sorted(g[len("synergy: "):] for g, r in prefs.synergy_rule.items() if r == k) for k in sw}
+        synergies = [dict(key=k, w=float(sw[k]), default=float(d), desc=rules.SYNERGY_DESC[k], pairs=pairs[k],
+                          min=0 if k in rules.SYNERGY_EXCLUSIVE else None) for k, d in rules.SYNERGY_DEFAULTS.items()]
         return dict(export=self.source.name, relic_count=len(self.relics), guaranteed=len(self.pool) - len(self.relics), prefs=f"prefs/{path.name}", character=character,
                     characters=self.characters, mode=prefs.mode, entries=entries, vessels=vessels,
                     damage_model=prefs.model.cfg, weapons=sorted(game["weapons"]),
-                    curse_count_penalty=raw.get("curse_count_penalty", 0),
+                    curse_count_penalty=raw.get("curse_count_penalty", 0), synergies=synergies,
                     unknown=len(prefs.unknown_effects) + len(prefs.unknown_curses))
 
-    def keep(self, mains):
-        """favorites.recommend for these mains, cached until the save or a prefs file changes."""
+    def keep(self, mains, st=None):
+        """favorites.recommend for these mains, with `st` (the Builds tab's unsaved edits of one profile, if any) in
+        place of that profile's file. Cached until the save, a prefs file or the edits change."""
         mains = tuple(c for c in self.characters if c in mains)
-        stamp = (self.source.stat().st_mtime, tuple(p.stat().st_mtime for p in self.profiles.values()))
+        raws = {st["character"]: self.edited(st)} if st else {}
+        stamp = (self.source.stat().st_mtime, tuple(p.stat().st_mtime for p in self.profiles.values()),
+                 json.dumps(raws, sort_keys=True))
         with self.keep_lock:   # one at a time: each run already uses all cores
             hit = self.keep_cache.get(mains)
             if hit and hit[0] == stamp:
                 return hit[1]
             t0 = time.perf_counter()
-            r = favorites.recommend(self.export, self.slot, mains)
+            r = favorites.recommend(self.export, self.slot, mains, raws=raws)
             r["ms"] = round((time.perf_counter() - t0) * 1000)
+            r["edited"] = st["character"] if st else None
             self.keep_cache[mains] = (stamp, r)
             return r
 
-    def solve(self, st):
+    def edited(self, st):
+        """A profile's prefs file, parsed, with the page's edits (weights, stacking, damage model, vessels) applied."""
         raw = tomllib.loads(self.path(st["character"]).read_text(encoding="utf-8"))
-        deep = st.get("expedition", "don") == "don"
         user = [e for e in st["entries"] if not e.get("derived")]
         raw["stacking"] = {str(e["id"]): e["w"] for e in user if e["kind"] == "stack"}
         raw["once"] = {str(e["id"]): e["w"] for e in user if e["kind"] == "once"}
@@ -178,6 +200,13 @@ class App:
         raw["damage_model"] = st["damage_model"]
         raw["curse_count_penalty"] = st["curse_count_penalty"]
         raw["vessels"] = [v for v in st["vessels"] if v["on"]]
+        if "synergies" in st:
+            raw["synergies"] = st["synergies"]
+        return raw
+
+    def solve(self, st):
+        raw = self.edited(st)
+        deep = st.get("expedition", "don") == "don"
         t0 = time.perf_counter()
         with self.lock:
             pool = self.pool if st.get("guaranteed", True) else self.relics
@@ -197,8 +226,23 @@ class App:
         v = next(x for x in vessels if x["name"] == res["vessel"])
         colors = v["normal"] + v["deep"]
         seen, slots = set(), []
-        present = {e for _, t in res["build"] for e, *_ in t["effects"]}
-        losers = ro.exclusive_losers(present, prefs)
+        present = {k for _, t in res["build"] for k in t["keys"]}
+        losers, active = ro.active_rules(present, prefs)
+
+        def groups(k):
+            """Active rule groups with member k not yet shown: (weight, note text, synergy text)."""
+            w, note, syn = 0, "", []
+            for g in active:
+                ids, gw, mode = prefs.groups[g]
+                if k in ids and g not in seen:
+                    seen.add(g)
+                    w += gw
+                    if g in prefs.synergies:
+                        syn += [f"synergy {gw:+g} with {rules.label(prefs, o)}" for o in ids - {k}]
+                    else:
+                        note += f" + {g} {'mechanic' if mode == 'any' else 'bonus'} {num(gw)}"
+            return w, note, "; ".join(syn)
+
         for s, t in res["build"]:
             effs = []
             for e, name, c, cn in t["effects"]:
@@ -213,13 +257,12 @@ class App:
                     elif w and e in losers:
                         w, note = 0, "exclusive: a better effect of the same group counts instead"
                     seen.add(e)
-                for g, (ids, gw, mode) in prefs.groups.items():
-                    if e in ids and (mode == "any" or ids <= present):
-                        if g not in seen:
-                            w, note = w + gw, f"{note} + {g} {'mechanic' if mode == 'any' else 'bonus'} {num(gw)}"
-                        seen.add(g)
-                effs.append(dict(id=e, name=name, w=w, note=note,
-                                 curse=None if c is None else dict(id=c, name=cn, w=prefs.curse_w(c))))
+                gw, gnote, syn = groups(e)
+                curse = None
+                if c is not None:
+                    cw, _, csyn = groups(-c)
+                    curse = dict(id=c, name=cn, w=prefs.curse_w(c) + cw, syn=csyn)
+                effs.append(dict(id=e, name=name, w=w + gw, note=note + gnote, syn=syn, curse=curse))
             slots.append(dict(label=f"{'D' if t['deep'] else 'N'}{s + 1}", color=colors[s], rows=t["rows"], ref=t["ref"],
                               name=t["name"], effects=effs))
         return dict(score=round(res["score"], 2), vessel=res["vessel"], normal=v["normal"], deep=v["deep"] if deep else "",
@@ -249,12 +292,6 @@ def make_handler(app):
                 c = parse_qs(url.query).get("character", [""])[0]
                 self.send(app.state(c if c in app.characters else
                                     "Raider" if "Raider" in app.characters else app.characters[0]))
-            elif url.path == "/api/keep":
-                mains = parse_qs(url.query).get("mains", [""])[0].split(",")
-                try:
-                    self.send(app.keep(mains))
-                except Exception as ex:
-                    self.send(dict(error=f"{type(ex).__name__}: {ex}"), code=500)
             elif self.path == "/favicon.ico":
                 self.send(b"", "image/x-icon", 204)
             else:
@@ -265,6 +302,8 @@ def make_handler(app):
             try:
                 if self.path == "/api/solve":
                     self.send(app.solve(st))
+                elif self.path == "/api/keep":   # {mains: [...], edits: Builds-tab state or null}
+                    self.send(app.keep(st["mains"], st.get("edits")))
                 elif self.path == "/api/save":
                     with app.lock:
                         save(app.path(st["character"]), st)

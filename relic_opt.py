@@ -12,8 +12,8 @@ Modes: "don" (Deep of Night) fills 3 normal + 3 deep slots; "normal" fills only 
 
 Model: each relic scores the sum of its effect weights ([stacking]: per copy; [once]: once per build, no
 matter how many copies) + its curse weights + curse_count_penalty per curse. Game rules (rules.py) add derived
-weights (damage effects, Strength, rally tiers), merge alias IDs and enforce effects that don't stack with each
-other. Solved exactly as an integer program (HiGHS), per vessel; next-best builds are found by excluding each
+weights (damage effects, Strength, rally tiers) and synergy pairs, merge alias IDs and enforce effects that don't
+stack with each other. Solved exactly as an integer program (HiGHS), per vessel; next-best builds are found by excluding each
 previous relic set.
 """
 import argparse, heapq, itertools, json, re, sys, time, tomllib
@@ -171,7 +171,7 @@ class Prefs:
         rules.apply(self)
         if bad := {e for ids in self.exclusive for e in ids if e in self.stack}:
             sys.exit(f"prefs: effects that are exclusive with each other must be in [once], not [stacking]: {sorted(bad)}")
-        ruled = {e for ids, _, _ in self.groups.values() for e in ids}
+        ruled = {e for g, (ids, _, _) in self.groups.items() if g not in self.synergies for e in ids}
         self.unknown_effects = sorted(e for e, n in self.names.items() if e not in self.stack and e not in self.once
                                       and e not in ruled and not self.inert(e))
         self.unknown_curses = sorted(c for c in self.curse_names if c not in self.curses)
@@ -197,10 +197,11 @@ def relic_types(relics, prefs):
     out = []
     for t in types.values():
         ids = [e for e, *_ in t["effects"]]
+        t["keys"] = set(ids) | {-c for _, _, c, _ in t["effects"] if c is not None}   # rule-group members: -ID = curse
         t["linear"] = (sum(prefs.stack.get(e, 0) for e in ids)
                        + sum(prefs.curse_w(c) for _, _, c, _ in t["effects"] if c is not None))
         t["once_ids"] = {e for e in ids if prefs.once.get(e, 0)}
-        t["groups"] = {g for g, (gids, w, mode) in prefs.groups.items() if w and gids & set(ids)}
+        t["groups"] = {g for g, (gids, w, mode) in prefs.groups.items() if w and gids & t["keys"]}
         upside = t["linear"] + sum(max(prefs.once[e], 0) for e in t["once_ids"]) \
             + sum(max(prefs.groups[g][1], 0) for g in t["groups"])
         if upside > 1e-9:
@@ -213,29 +214,34 @@ def score(build, prefs):
     parts = Counter()
     present = set()
     for t in build:
+        present |= t["keys"]
         for e, n, c, cn in t["effects"]:
-            present.add(e)
             if e in prefs.stack:
                 parts[n] += prefs.stack[e]
             if c is not None:
                 parts[f"<<{cn}>>"] += prefs.curse_w(c)
-    losers = exclusive_losers(present, prefs)
+    losers, active = active_rules(present, prefs)
     for e in present - losers:
-        if prefs.once.get(e, 0):
+        if e > 0 and prefs.once.get(e, 0):
             parts[prefs.names[e]] += prefs.once[e]
-    for g, (ids, w, mode) in prefs.groups.items():
-        if w and (ids & present if mode == "any" else ids <= present):
-            parts[f"{g} (group)"] += w
+    for g in active:
+        parts[g if g in prefs.synergies else f"{g} (group)"] += prefs.groups[g][1]
     return sum(parts.values()), parts
 
 
-def exclusive_losers(present, prefs):
-    """Effects that score nothing because a better member of the same exclusive group is equipped."""
+def active_rules(present, prefs):
+    """(losers, active groups) for the set of present effects (and -curse IDs). Losers score nothing because a better
+    member of the same exclusive group is equipped; a member's value is its once weight plus its positive synergies.
+    Active groups: rule groups that score (none with a loser in it)."""
+    groups = prefs.groups
+    sat = [g for g, (ids, w, mode) in groups.items() if w and (ids & present if mode == "any" else ids <= present)]
     losers = set()
     for ids in prefs.exclusive:
-        pos = sorted((e for e in ids & present if prefs.once.get(e, 0) > 0), key=lambda e: -prefs.once[e])
+        val = {e: max(prefs.once.get(e, 0), 0) + sum(groups[g][1] for g in sat if e in groups[g][0] and groups[g][1] > 0)
+               for e in ids & present}
+        pos = sorted((e for e in val if val[e] > 0), key=lambda e: (-val[e], e))
         losers.update(pos[1:])
-    return losers
+    return losers, [g for g in sat if not groups[g][0] & losers]
 
 
 # ---------------------------------------------------------------- MILP
@@ -283,7 +289,7 @@ def solutions(vessel, types, prefs, deep=True):
 
     obj = [types[i]["linear"] * u[i] for i in by_t]
     # once-effects and groups: indicator y = "present in build"
-    holders, yv = defaultdict(list), {}
+    holders, yv, zv = defaultdict(list), {}, {}
     for i in by_t:
         for e in types[i]["once_ids"]:
             holders[("e", e)].append(i)
@@ -293,10 +299,10 @@ def solutions(vessel, types, prefs, deep=True):
     for g, (ids, w, mode) in prefs.groups.items():   # "all": z = every member present
         if mode != "all" or not w:
             continue
-        per = [[i for i in by_t if m in {e for e, *_ in types[i]["effects"]}] for m in ids]
+        per = [[i for i in by_t if m in types[i]["keys"]] for m in ids]
         if not all(per):
             continue
-        z = pulp.LpVariable(f"z_{len(obj)}", 0, 1)
+        z = zv[g] = pulp.LpVariable(f"z_{len(obj)}", 0, 1)
         if w > 0:
             for idxs in per:
                 prob += z <= pulp.lpSum(b[i] for i in idxs)
@@ -313,13 +319,24 @@ def solutions(vessel, types, prefs, deep=True):
             for i in idxs:
                 prob += y >= b[i]
         obj.append(w * y)
-    for ids in prefs.exclusive:   # at most one positive member of an exclusive group scores
-        ys = [yv[("e", e)] for e in ids if ("e", e) in yv and prefs.once[e] > 0]
-        if len(ys) > 1:
-            prob += pulp.lpSum(ys) <= 1
+    for n, ids in enumerate(prefs.exclusive):   # one member of an exclusive group applies: its once weight and synergies
+        members = {}
+        for e in ids:
+            vs = [yv[("e", e)]] if ("e", e) in yv and prefs.once[e] > 0 else []
+            vs += [z for g, z in zv.items() if e in prefs.groups[g][0] and prefs.groups[g][1] > 0]
+            if vs:
+                members[e] = vs
+        if len(members) > 1:
+            ds = []
+            for e, vs in members.items():
+                d = pulp.LpVariable(f"d_{n}_{e}", 0, 1)
+                ds.append(d)
+                for v in vs:
+                    prob += v <= d
+            prob += pulp.lpSum(ds) <= 1
     prob += pulp.lpSum(obj)
 
-    solver = pulp.HiGHS(msg=False)
+    solver = pulp.HiGHS(msg=False, gapRel=0)   # exactly optimal, so equal scores really are ties (favorites.solve)
     while True:
         if prob.solve(solver) != pulp.LpStatusOptimal:
             return

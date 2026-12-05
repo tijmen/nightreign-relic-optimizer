@@ -39,7 +39,7 @@ Options: `--character Duchess` (default: all), `--mode don|normal` (default: the
 
 ## Web UI (Relic Optimizer)
 `uv run relic_ui.py` opens http://127.0.0.1:8765/. It has two tabs, *Builds* and *Keep & sell* (`#builds` / `#keep` in
-the URL; the last one used is remembered).
+the URL, so a refresh keeps the tab; a new visit opens on Builds).
 
 **Builds**: pick the nightfarer in the header and
 Deep of Night / Normal above the results (both remembered per browser). Edit weights / stacking / vessels in the table
@@ -50,12 +50,15 @@ prefs/<character>.toml" writes edits back (comments and layout kept); unsaved ed
 also `uv run favorites.py` → `favorites.md`). Choose your mains (one or more; remembered per browser). A relic is kept
 if, in Deep of Night or Normal, it's in any profile's (nightfarer or special build) top 3 loadouts overall with the
 relics you own now, in its best loadout on some vessel (a main's top 3) if you also had every guaranteed relic (a
-relic one of them would displace isn't kept for that vessel), or scores >= 12 on its own for a main. Only relics you can sell are listed or counted
+relic one of them would displace isn't kept for that vessel), or scores >= 12 on its own for a main. Loadouts tied
+with the last one kept (same score) are kept too, so tie-breaking never decides what you sell. Only relics you can sell are listed or counted
 (guaranteed relics never need a favorite). Only relics without the in-game favorite flag are listed; if a build needs
 two identical copies and one is favorited, one more is listed. "Show relics to unfavorite" (off by default, remembered
 per browser) adds a second list: favorited relics no rule keeps, or more identical copies than any build needs (the
-oldest copies stay favorited); unfavorite and sell those too. It uses the saved prefs files (not unsaved edits) and
-takes ~7 s; the result is cached until the save or a prefs file changes. An `.xlsx` source has no favorite flags, so
+oldest copies stay favorited); unfavorite and sell those too. It uses the saved prefs files, except that
+the nightfarer open on the Builds tab uses your unsaved edits there (weights, stacking, damage model, vessels), and
+takes ~7 s; the result is cached until the save, a prefs file or those edits change, and switching to the tab after
+editing recomputes. An `.xlsx` source has no favorite flags, so
 nothing counts as favorited. CLI options: `--main PROFILE` (repeatable, default Raider; e.g. `--main "Raider (Mage)"`),
 `--keep-score 12`, `--top 3`, `--main-per-vessel 3`, `--unfavorite`.
 
@@ -83,6 +86,47 @@ the calculator (it predates the DLC), so their model uses the sheet's level-15 s
 low `points_per_pct_damage` because physical damage is a small part of what they deal. Scholar's and Undertaker's
 weapons are placeholders: set the one you use.
 
+## Synergies (`SYNERGY_DEFAULTS` in `rules.py`, `[synergies]` in each prefs file)
+Pairs of effects/curses worth extra points when both are in the build, on top of each one's own weight. A pair counts
+once however many copies you have; two different pairs each count (two buildup curses + All Resistances Down = both
+penalties). Flat defaults, the same for every profile:
+
+| Rule | Pair | Points |
+|---|---|---|
+| `status_curse_all_resist_down` | any status buildup curse ("Taking Damage Causes X Buildup", "Poison/Rot Buildup When Below Max HP") + All Resistances Down | -4 |
+| `status_curse_resist` | that curse + Improved X Resistance | +3 |
+| `status_curse_resist_plus1` | that curse + Improved X Resistance +1 | +2 |
+| `dormant_attack_power` | Dormant Power Helps Discover X + Improved X Attack Power | +5 |
+| `dormant_three_plus` | ... + Improved Attack Power with 3+ X Equipped | +5 |
+| `dormant_hp_restoration` | ... + HP Restoration upon X Attacks | +2 |
+| `dormant_fp_restoration` | ... + FP Restoration upon X Attacks | +1 |
+| `hp_loss_below_max_hp_curse` | Continuous HP Loss + Lower Attack / Poison Buildup / Rot Buildup When Below Max HP | -3 |
+| `hp_recovery_below_max_hp_curse` | Continuous HP Recovery + one of those three curses | +2 |
+| `armament_element_attack_up` | Starting armament deals magic/fire/lightning/holy damage + that element's Attack Power Up (any tier) | +3 |
+| `armament_affinity_boost` | any starting armament element/status + Boosts Attack Power of Added Affinity Attacks | +3 |
+| `armament_poison_vicinity` | Starting armament inflicts poison, or the Poisonous Mist / Poison Moth Flight skill + Poison & Rot in Vicinity Increases Attack Power | +2 |
+| `armament_poison_ironeye` | Starting armament inflicts poison + [Ironeye] Character Skill Inflicts Heavy Poison Damage on Poisoned Enemies | +3 |
+| `armament_frost_conceal` | Starting armament inflicts frost + Frostbite in Vicinity Conceals Self | +1 |
+
+Dormant Power pairs apply only to weapon classes whose payoff effect has a positive weight in that profile (no Dagger
+bonus for Raider). Effects for another character never pair. Dormant Power and starting armament effects don't stack
+with each other, so only the one that applies scores its synergies: the solver picks the best (its own weight plus
+its synergies), and these rules can't be negative. Edit them per profile in the Builds tab (the "Synergies" section
+at the end of the weights table, or "Synergies" in the filter): edits re-solve live, and Save writes the rules you
+changed into the prefs file's `[synergies]` table (created at the end of the file if absent). Each row shows its
+default and how many pairs exist among your relics for that profile (hover to list them). Or edit the table by hand, e.g.
+
+```toml
+[synergies]
+dormant_attack_power = 8
+armament_frost_conceal = 0   # off
+```
+
+The editor shows each effect's or curse's pairs under its name; a build lists every scoring pair on one of its two
+halves ("synergy -4 with All Resistances Down"), and the CLI lists it as "synergy: A + B". Keep & sell's "scores >= 12
+on its own" counts a synergy only when the relic holds both halves. Pairs whose value depends on whether "in vicinity"
+effects count your own status (Madness curse + Madness in Vicinity Improves Attack Power, etc.) are left out.
+
 `uv run test_solver.py` cross-checks the solver against brute force on random
 small inventories and random weights.
 
@@ -92,6 +136,7 @@ small inventories and random weights.
 - **Derived effects** (marked "derived" in the editor) change via the damage model or the base rally weight.
 - **Rally** (Partial HP Restoration upon Post-Damage Attacks): weight +0 in `[once]`; +1, +2 and +1 with +2 are worth
   1.25x, 1.3x and 1.25 x 1.3 = 1.625x of it (`RALLY_VALUE` in `rules.py`). +0 adds nothing next to a tier; duplicates add nothing.
+- **Synergies**: `[synergies]` overrides the flat pair bonuses (see "Synergies"); 0 turns one off.
 - **Curses**: `[curses]` per copy, plus `curse_count_penalty` per curse of any kind.
 - **Vessels**: every character's 11 vessels are listed (colors from the sheet's Chalices tab); comment out a line to exclude it.
 - **Mode**: optional top-level `mode = "normal"` makes normal expeditions the CLI default for that character.
