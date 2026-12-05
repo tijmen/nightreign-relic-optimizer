@@ -86,17 +86,17 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 6003200 = 0.4   # Improved Sleep Resistance +1
 6003100 = 0.4   # Improved Blood Loss Resistance +1
 6003000 = 0.4   # Improved Poison Resistance +1
-6002901 = 2     # Improved Holy Damage Negation +2
-6002900 = 1.5   # Improved Holy Damage Negation +1
-6002801 = 2     # Improved Lightning Damage Negation +2
-6002800 = 1.5   # Improved Lightning Damage Negation +1
-6002701 = 2     # Improved Fire Damage Negation +2
-6002700 = 1.5   # Improved Fire Damage Negation +1
-6002601 = 2     # Improved Magic Damage Negation +2
-6002600 = 1.5   # Improved Magic Damage Negation +1
-7006200 = 4.5   # Improved Physical Damage Negation
-6611001 = 5     # Improved Physical Damage Negation +1
-6611002 = 6     # Improved Physical Damage Negation +2
+6002901 = 3     # Improved Holy Damage Negation +2
+6002900 = 2.8   # Improved Holy Damage Negation +1
+6002801 = 3     # Improved Lightning Damage Negation +2
+6002800 = 2.8   # Improved Lightning Damage Negation +1
+6002701 = 3     # Improved Fire Damage Negation +2
+6002700 = 2.8   # Improved Fire Damage Negation +1
+6002601 = 3     # Improved Magic Damage Negation +2
+6002600 = 2.8   # Improved Magic Damage Negation +1
+7006200 = 8     # Improved Physical Damage Negation
+6611001 = 8.4   # Improved Physical Damage Negation +1
+6611002 = 9.6   # Improved Physical Damage Negation +2
 7012300 = 3     # Improved Damage Negation at Low HP
 # --- Attack power
 7035800 = 1     # Boosts Attack Power of Added Affinity Attacks
@@ -281,7 +281,7 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 7037800 = 3     # Occasionally Nullify Attacks When Damage Negation is Lowered
 7240000 = 9     # Improved Poise & Damage Negation When Knocked Back by Damage
 # --- Healing & recovery
-7005600 = 8     # Partial HP Restoration upon Post-Damage Attacks (rally; +1/+2 tiers derived)
+7005600 = 12    # Partial HP Restoration upon Post-Damage Attacks (rally; +1/+2 tiers derived)
 6030200 = 0.5   # HP restored when using medicinal boluses, etc. +1
 6035100 = 1.5   # Critical Hit Boosts Stamina Recovery Speed +1
 6160000 = 0.5   # HP Restoration upon Thrusting Counterattack +1
@@ -530,7 +530,7 @@ level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1,
 6850700 = -4    # Reduced Damage Negation After Evading
 6850800 = -5    # Repeated Evasions Lower Damage Negation
 6850900 = -2    # Reduced Damage Negation for Flask Usages
-6851200 = -8    # Lower Attack When Below Max HP
+6851200 = -3.5  # Lower Attack When Below Max HP
 6851300 = -6    # Poison Buildup When Below Max HP
 6851400 = -6    # Rot Buildup When Below Max HP
 6851700 = -2    # Near Death Reduces Max HP

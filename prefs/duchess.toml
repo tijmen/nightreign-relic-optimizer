@@ -95,9 +95,9 @@ derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
 6002700 = 1.5   # Improved Fire Damage Negation +1
 6002601 = 2     # Improved Magic Damage Negation +2
 6002600 = 1.5   # Improved Magic Damage Negation +1
-7006200 = 4.5   # Improved Physical Damage Negation
-6611001 = 5     # Improved Physical Damage Negation +1
-6611002 = 6     # Improved Physical Damage Negation +2
+7006200 = 8     # Improved Physical Damage Negation
+6611001 = 8.4   # Improved Physical Damage Negation +1
+6611002 = 9.6   # Improved Physical Damage Negation +2
 7012300 = 3     # Improved Damage Negation at Low HP
 # --- Attack power
 7035800 = 1     # Boosts Attack Power of Added Affinity Attacks
