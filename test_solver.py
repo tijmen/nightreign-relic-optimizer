@@ -1,7 +1,10 @@
-"""Brute-force cross-check of the MILP on random small inventories, random weights, characters and both modes.
+"""Brute-force cross-check of the MILP and the fast search (fast_search.py) on random small inventories, random
+weights, characters and both modes.
 Usage: uv run test_solver.py [NR0000.sl2 | all_relics_exported_YYYYMMDD.xlsx | -] [trials]   (default / "-": your save)"""
 import itertools, random, sys, tomllib
 from pathlib import Path
+import numpy as np
+import fast_search
 import relic_opt as ro
 
 
@@ -122,8 +125,14 @@ def main():
         types = ro.relic_types(sample, prefs)
         got = next(ro.solutions(vessel, types, prefs, deep), (0.0, []))[0]
         exp = brute(vessel, ro.relic_types(sample, prefs), prefs, deep)
-        status = "ok" if abs(got - exp) < 1e-6 else "MISMATCH"
-        print(f"trial {trial:2} {'DoN' if deep else 'normal':6} {vessel['name']:32} milp {got:7.2f}  brute {exp:7.2f}  {status}")
+        fast = fast_search.top_builds(vessel, types, prefs, deep, 1)[0][0]
+        sc = fast_search.Scorer(types, prefs)   # vectorized score() on random builds (index len(types): no relic)
+        builds = np.array([[rng.randrange(len(types) + 1) for _ in range(6)] for _ in range(300)])
+        ref = [ro.score([types[i] for i in b if i < len(types)], prefs)[0] for b in builds]
+        assert np.allclose(sc(builds), ref, rtol=0, atol=1e-9), "fast_search.Scorer disagrees with score()"
+        status = "ok" if abs(got - exp) < 1e-6 and abs(fast - exp) < 1e-6 else "MISMATCH"
+        print(f"trial {trial:2} {'DoN' if deep else 'normal':6} {vessel['name']:32} milp {got:7.2f}  fast {fast:7.2f}  "
+              f"brute {exp:7.2f}  {status}")
         if status != "ok":
             sys.exit(1)
     print("all trials match")

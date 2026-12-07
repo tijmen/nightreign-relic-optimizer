@@ -57,10 +57,19 @@ two identical copies and one is favorited, one more is listed. "Show relics to u
 per browser) adds a second list: favorited relics no rule keeps, or more identical copies than any build needs (the
 oldest copies stay favorited); unfavorite and sell those too. It uses the saved prefs files, except that
 the nightfarer open on the Builds tab uses your unsaved edits there (weights, stacking, synergy model, vessels), and
-takes ~7 s; the result is cached until the save, a prefs file or those edits change, and switching to the tab after
+takes ~7 s (see "Keep & sell's search" below); the result is cached until the save, a prefs file or those edits change, and switching to the tab after
 editing recomputes. An `.xlsx` source has no favorite flags, so
 nothing counts as favorited. CLI options: `--main PROFILE` (repeatable, default Raider; e.g. `--main "Raider (Mage)"`),
-`--keep-score 12`, `--top 3`, `--main-per-vessel 3`, `--unfavorite`.
+`--keep-score 12`, `--top 3`, `--main-per-vessel 3`, `--unfavorite`, `--exact` (the MILP instead of the fast search).
+
+**Keep & sell's search** (`fast_search.py`): Keep & sell needs every profile's top builds on every vessel, which the
+exact MILP takes about a minute for, so it uses a fast search instead: a beam search (builds grown one relic at a
+time, keeping the 96 best at each size, no relic in more than half of them) followed by every one- and two-relic change
+of the best builds found, repeated until they stop changing. Candidates are rated in bulk by a vectorized copy of the
+scoring (`Scorer`), and every build reported is re-scored exactly. It isn't guaranteed to find every build: checked
+against the MILP (top 3 + ties per vessel, every profile, both modes, with and without guaranteed relics) it found all
+1,868 on a full save, and all but 1 of 16,770 on nine random subsets of it (a #2 tied with #3, made of mostly other
+relics than #1). `test_solver.py` cross-checks it against brute force.
 
 ## Stacking rules (source: reference sheet)
 `reference/useful_info.xlsx` is the community "Nightreign Useful Info (1.03.2 + DLC)" sheet (not in the repo: download
@@ -99,7 +108,7 @@ The ranking is exact with synergy: the solver bounds synergy from above (chords 
 MILP) and re-scores every build it finds exactly, holding each until no unseen build can beat it. That costs time
 (vessels are solved in parallel, about 3-7 s), so the Builds tab first shows a preview in under a second: the best
 builds without synergy, re-scored with it (dimmed, "Preview"), replaced by the exact ranking when it's done. Results
-are cached, so Revert or switching a setting back is instant. Keep & sell (~45 s for all profiles) is worked out in the
+are cached, so Revert or switching a setting back is instant. Keep & sell (~15 s for all profiles) is worked out in the
 background, at low priority on a quarter of the cores, when the server starts, after a save, when your mains change and,
 while the page is in use, whenever the relics or favorite flags in your save change; opening the tab usually finds it
 ready.
