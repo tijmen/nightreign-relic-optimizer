@@ -57,6 +57,8 @@ td.name .ref.rule { color: var(--accent); }
 .tag { font-size: 10.5px; font-weight: 600; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
 .dm { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; width: 100%; padding-top: 8px; border-top: 1px dashed var(--line); }
 .dm b { font-size: 13px; }
+.sy-toggle { font: inherit; font-size: 12px; color: var(--muted); background: none; border: none; padding: 0; cursor: pointer; }
+.sy-toggle:hover { color: var(--ink); }
 .dm input[type=text] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; width: 150px; }
 .dm select { max-width: 190px; }
 .flag { font-size: 11px; font-weight: 600; color: var(--neg); background: var(--neg-bg); border-radius: 4px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
@@ -181,7 +183,8 @@ body:not(.tab-keep) #keep { display: none; }
       <label class="chk">Show <select id="n"><option>3</option><option>5</option><option>8</option></select></label>
       <label class="chk">Per-curse penalty <input type="number" id="ccp" step="0.5" style="width:64px"></label>
       <div class="vessels" id="vessels"></div>
-      <div class="dm" title="How damage multipliers compound: the second, lighter sticker next to an effect. Your damage is split by source, weapon class and element; multipliers on the same attacks multiply, and the extra over adding up your weights is shared by the effects stacking there.">
+      <button type="button" id="sy-toggle" class="sy-toggle" title="How damage multipliers compound (the lighter stickers): your damage split by source, weapon class and element">Synergy settings ▸</button>
+      <div class="dm hidden" id="sy-panel" title="How damage multipliers compound: the second, lighter sticker next to an effect. Your damage is split by source, weapon class and element; multipliers on the same attacks multiply, and the extra over adding up your weights is shared by the effects stacking there.">
         <b>Synergy</b>
         <label class="chk" title="Points for 1% more total damage: scales the synergy stickers">Points per 1% damage <input type="number" id="sy-ppp" step="0.05" style="width:64px"></label>
         <label class="chk" title="Share of your damage from weapon attacks / Character Skill / Ultimate Art / anything else (normalized)">Damage from <input type="text" id="sy-src" style="width:240px"></label>
@@ -230,6 +233,13 @@ function parseMap(text) {   // "Colossal Weapon: 0.4, Greataxe: 0.3" -> {name: s
   }
   return out;
 }
+function showSynergy(on) {   // the Synergy settings row: hidden unless you open it (remembered)
+  $("#sy-panel").classList.toggle("hidden", !on);
+  $("#sy-toggle").textContent = on ? "Synergy settings ▾" : "Synergy settings ▸";
+  store.set("synergy-open", on ? "1" : "");
+}
+$("#sy-toggle").addEventListener("click", () => showSynergy($("#sy-panel").classList.contains("hidden")));
+showSynergy(store.get("synergy-open") === "1");
 function fillModel() {
   const m = S.synergy;
   $("#sy-ppp").value = m.points_per_pct_damage; $("#sy-src").value = mapText(m.sources); $("#sy-cls").value = mapText(m.weapon_classes);

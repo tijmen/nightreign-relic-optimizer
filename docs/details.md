@@ -154,7 +154,7 @@ small inventories and random weights.
 - **Rally** (Partial HP Restoration upon Post-Damage Attacks): weight +0, +1 and +2 in `[once]`, each its value on its
   own; +1 with +2 is worth w(+1) x w(+2) / w(+0) (their healing multipliers multiply). +0 adds nothing next to a tier;
   duplicates add nothing.
-- **Synergy model**: `[synergy]` (see "Multiplicative synergy"), or the Synergy row on the Builds tab.
+- **Synergy model**: `[synergy]` (see "Multiplicative synergy"), or "Synergy settings" on the Builds tab (hidden until you click it).
 - **Synergies**: `[synergies]` overrides the flat pair bonuses (see "Synergies"); 0 turns one off.
 - **Curses**: `[curses]` per copy, plus `curse_count_penalty` per curse of any kind.
 - **Vessels**: every character's 11 vessels are listed (colors from the sheet's Chalices tab); comment out a line to exclude it.
