@@ -117,10 +117,10 @@ skill_art_elemental = 0
 7006200 = 9     # Improved Physical Damage Negation
 6611001 = 9.5   # Improved Physical Damage Negation +1
 6611002 = 11    # Improved Physical Damage Negation +2
-7012300 = 3.5   # Improved Damage Negation at Low HP
+7012300 = 4     # Improved Damage Negation at Low HP
 # --- Attack power
 7035800 = 1     # Boosts Attack Power of Added Affinity Attacks
-7006700 = 4.5   # Improved Skill Attack Power
+7006700 = 5     # Improved Skill Attack Power
 7001802 = 1     # Holy Attack Power Up +2
 7001801 = 0.5   # Holy Attack Power Up +1
 7001800 = 0.5   # Holy Attack Power Up
