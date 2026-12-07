@@ -29,18 +29,26 @@ vessels = [
 ]
 
 # ----------------------------------------------------------------------------
-# Damage model: how damage effects are valued (see rules.py). 1 point = `points_per_pct_damage` per 1% damage.
-# Physical Attack Up tiers, Improved Melee Attack Power, Strength +n and Strength curses are computed from this
-# (Strength from the game's stat-scaling data for `weapon`), so their lines aren't in the tables below.
-# level_weights: how much each character level counts (e.g. boss fights at ~9, ~13 and 15).
-# two_handed: share of damage dealt two-handing (0 = always one-handed, 1 = always two-handed).
+# Synergy: how multiplying damage effects compound (the second, lighter sticker next to an effect).
+# Your damage is split by source, weapon class and element; each damage multiplier applies to some
+# parts (Physical Attack Up: the physical part of everything; Improved Great Hammer Attack Power: Great
+# Hammer attacks; ...). Within a part, multipliers multiply: the extra over adding them up is shared
+# by the effects stacking there. Multipliers are the game's values (rules.py MULT_RULES); for Strength/
+# Dexterity and stat curses they're read off your weight. Your weight stays the effect's value on its own
+# (weight 0: no synergy either).
+# points_per_pct_damage: points for 1% more total damage. sources: share of your damage from weapon
+# attacks / Character Skill / Ultimate Art / anything else. weapon_classes: how often you run each
+# (normalized). affinity_weapon: share of runs on an affinity weapon, which deals affinity_elemental
+# of its damage as elements (split by `elements`). skill_art_elemental: same for skill and art.
 # ----------------------------------------------------------------------------
-[damage_model]
-points_per_pct_damage = 1
-weapon = "Executor's Blade"
-two_handed = 0.3
-level_weights = { 1 = 1, 2 = 1, 3 = 1, 4 = 1, 5 = 1, 6 = 1, 7 = 1, 8 = 1, 9 = 1, 10 = 1, 11 = 1, 12 = 1, 13 = 1, 14 = 1, 15 = 1 }
-derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
+[synergy]
+points_per_pct_damage = 1.46
+sources = { weapon = 0.66, skill = 0.13, art = 0.07, other = 0.14 }
+weapon_classes = { Katana = 0.5, "Curved Greatsword" = 0.25, "Curved Sword" = 0.25 }
+affinity_weapon = 0.67
+affinity_elemental = 0.3
+elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
+skill_art_elemental = 0.21
 
 # ============================================================================
 # EFFECT WEIGHTS  (key = effect ID, value = points; negative = bad)
@@ -49,11 +57,24 @@ derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
 # Effects for other characters ([Wylder], [Guardian], ...) are inert and auto-scored 0;
 # list one here only to override that.
 # Unlisted IDs score 0 and are reported; `--sync` appends them here.
-# Game rules (alias IDs, rally tiers, effects that don't stack with each other, derived damage values)
+# Game rules (alias IDs, how rally tiers combine, effects that don't stack with each other)
 # live in rules.py; the editor shows them on each row.
 # ============================================================================
 
 [stacking]
+# --- Damage multipliers (linear: +12 = 12% more damage on what it applies to)
+7001400 = 4     # Physical Attack Up
+7001401 = 5     # Physical Attack Up +1
+7001402 = 6     # Physical Attack Up +2
+6001400 = 10.5  # Physical Attack Up +3
+6001401 = 12    # Physical Attack Up +4
+7006600 = 5     # Improved Melee Attack Power
+7000300 = 0.27  # Strength +1
+7000301 = 0.54  # Strength +2
+7000302 = 0.8   # Strength +3
+7000400 = 0.98  # Dexterity +1
+7000401 = 1.94  # Dexterity +2
+7000402 = 2.9   # Dexterity +3
 # --- Team support
 7110000 = 5     # Increased rune acquisition for self and allies
 # --- Healing & recovery
@@ -278,7 +299,9 @@ derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
 7037800 = 3     # Occasionally Nullify Attacks When Damage Negation is Lowered
 7240000 = 9     # Improved Poise & Damage Negation When Knocked Back by Damage
 # --- Healing & recovery
-7005600 = 8     # Partial HP Restoration upon Post-Damage Attacks (rally; +1/+2 tiers derived)
+7005600 = 8     # Partial HP Restoration upon Post-Damage Attacks (rally +0; tiers below)
+6005600 = 10    # Partial HP Restoration upon Post-Damage Attacks +1
+6005601 = 10.4  # Partial HP Restoration upon Post-Damage Attacks +2
 6030200 = 0.5   # HP restored when using medicinal boluses, etc. +1
 6035100 = 1.5   # Critical Hit Boosts Stamina Recovery Speed +1
 6160000 = 0.5   # HP Restoration upon Thrusting Counterattack +1
@@ -509,6 +532,10 @@ derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
 # Plus `curse_count_penalty` (top of file) per curse of any kind.
 # ============================================================================
 [curses]
+6830000 = -0.83 # Reduced Strength and Intelligence
+6830300 = -0.83 # Reduced Faith and Strength
+6830100 = -3.36 # Reduced Dexterity and Faith
+6830200 = -3.36 # Reduced Intelligence and Dexterity
 6820000 = -6    # Taking Damage Causes Poison Buildup
 6820100 = -6    # Taking Damage Causes Rot Buildup
 6820200 = -6    # Taking Damage Causes Frost Buildup
@@ -516,8 +543,6 @@ derive_dex = true   # Dexterity +n and Dexterity curses computed like Strength
 6820400 = -6    # Taking Damage Causes Madness Buildup
 6820500 = -6    # Taking Damage Causes Sleep Buildup
 6820600 = -10   # Taking Damage Causes Death Buildup
-6830100 = -0.3  # Reduced Dexterity and Faith
-6830200 = -0.3  # Reduced Intelligence and Dexterity
 6830400 = -3    # Reduced Vigor and Arcane
 6840000 = -1    # Reduced Rune Acquisition
 6840100 = -3    # Reduced Flask HP Restoration

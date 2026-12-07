@@ -4,7 +4,7 @@ Finds the highest-scoring relic loadout over every vessel, for each nightfarer, 
 - **Deep of Night** (`don`): 3 normal + 3 deep slots.
 - **Normal expedition** (`normal`): only the 3 normal slots, and deep relics are never picked.
 
-Each nightfarer has its own preferences in `prefs/<character>.toml` (weights, vessels, damage model). `raider.toml` is
+Each nightfarer has its own preferences in `prefs/<character>.toml` (weights, vessels, synergy model). `raider.toml` is
 the hand-tuned original. The other nine were seeded on 2026-10-27 from Raider's generic weights plus a per-character
 profile (weapon classes, scaling stats, spells, their own tagged effects, stat-swap curses). Tune them as you play.
 
@@ -56,7 +56,7 @@ with the last one kept (same score) are kept too, so tie-breaking never decides 
 two identical copies and one is favorited, one more is listed. "Show relics to unfavorite" (off by default, remembered
 per browser) adds a second list: favorited relics no rule keeps, or more identical copies than any build needs (the
 oldest copies stay favorited); unfavorite and sell those too. It uses the saved prefs files, except that
-the nightfarer open on the Builds tab uses your unsaved edits there (weights, stacking, damage model, vessels), and
+the nightfarer open on the Builds tab uses your unsaved edits there (weights, stacking, synergy model, vessels), and
 takes ~7 s; the result is cached until the save, a prefs file or those edits change, and switching to the tab after
 editing recomputes. An `.xlsx` source has no favorite flags, so
 nothing counts as favorited. CLI options: `--main PROFILE` (repeatable, default Raider; e.g. `--main "Raider (Mage)"`),
@@ -69,22 +69,35 @@ effect/curse ID in an export to its row (`reference/effect_ref.json`); unmatched
 `OVERRIDES` in `build_ref.py`. The optimizer warns at startup when a prefs file stacks an effect differently from the sheet,
 and the editor shows each effect's sheet text with a red "sheet says" flag on any disagreement.
 Rules the sheet only gives in its notes live in code, not preferences: `REF_KIND_OVERRIDE` in `relic_opt.py`
-(Improved Critical Hits +0 stacks, +1 doesn't) and `rules.py` (alias IDs of one effect, rally: +1/+2/both = fixed
-multiples of the +0 weight, +0 adds nothing next to them; effects that don't stack with each other). New sheet version: replace `reference/useful_info.xlsx`
+(Improved Critical Hits +0 stacks, +1 doesn't) and `rules.py` (alias IDs of one effect, rally: +0 adds nothing next
+to +1/+2, +1 with +2 = w(+1) x w(+2) / w(+0); effects that don't stack with each other). New sheet version: replace `reference/useful_info.xlsx`
 and run `--sync`.
 
-## Damage model (`[damage_model]` in each prefs file, `rules.py`)
-Physical Attack Up tiers, Improved Melee Attack Power, Strength +n and the two Strength curses are computed, not
-weighted by hand: 1 point = `points_per_pct_damage` per 1% damage; Strength uses the game's stat-scaling curves and
-the character's stats per level (`reference/game_data.json`, extracted by `build_game_data.py` from the community Attack Power
-Calculator, `reference/ap_calculator.xlsx`, not in the repo) for the chosen `weapon`, averaged over `level_weights`, with `two_handed`
-share. Weight your other damage effects in the same unit (% damage) so everything is comparable.
-`derive_dex = true` (set for Ironeye, Duchess, Executor) computes Dexterity +n and the two Dexterity curses the same way.
-A derived stat curse's line in `[curses]`, if present, is added on top and prices the curse's *other* stat (e.g. the
-Intelligence half of "Reduced Strength and Intelligence" for Recluse). Scholar and Undertaker have no per-level stats in
-the calculator (it predates the DLC), so their model uses the sheet's level-15 stats for every level. Casters use a
-low `points_per_pct_damage` because physical damage is a small part of what they deal. Scholar's and Undertaker's
-weapons are placeholders: set the one you use.
+## Multiplicative synergy (`[synergy]` in each prefs file, `MultSynergy` in `rules.py`)
+Every effect's weight is yours, including Physical Attack Up, Improved Melee Attack Power and Strength (all linear:
+Physical Attack Up +4 = 12, a 12% damage boost). Damage multipliers that hit the same attacks multiply, though, so a
+build is worth a bit more than the sum of their weights: two 10% buffs give 21%, not 20%. That extra is the
+**synergy**, shown as a second, lighter sticker next to each effect in a build (light green, or light red for a curse
+next to a buff) and included in the score.
+
+- Your damage is split into parts by source (`sources`: weapon attacks / Character Skill / Ultimate Art / other),
+  weapon class (`weapon_classes`: how often you run each) and element (`affinity_weapon`: share of runs on an affinity
+  weapon, which deals `affinity_elemental` = 30% of its damage as `elements`; `skill_art_elemental` for skill and art).
+- Each multiplier applies to some parts (`MULT_RULES`): Physical Attack Up to the physical part of everything,
+  Improved Great Hammer Attack Power to Great Hammer attacks, Fire Attack Power Up to the fire part, Improved Affinity
+  Attack Power to the elemental part, Improved Skill Attack Power to the Character Skill, Strength/Dexterity and the
+  stat curses to physical weapon attacks. So a class buff multiplies with Physical Attack Up but not with another
+  class's buff. Multipliers are the game's values; for Strength/Dexterity and the stat curses (worth different
+  amounts per character) they're read off your weight. An effect weighted 0 takes no part.
+- In each part, synergy = share x (product of multipliers - 1 - sum of (multiplier - 1)) x 100 x
+  `points_per_pct_damage`. Each joint term is shared equally by the effects in it (Shapley value): identical copies
+  get equal shares, a buff next to a curse gets a negative share.
+- `points_per_pct_damage` is set so Physical Attack Up's weight equals its boost (1 / the share of your damage that's
+  physical): Physical Attack Up +4 = 12 applies 12% to ~80% of a Raider's damage.
+
+The ranking is exact with synergy: the solver bounds synergy from above (chords over the convex product, in the
+MILP) and re-scores every build it finds exactly, holding each until no unseen build can beat it. That costs time:
+vessels are solved in parallel in the web UI (about 1-7 s a solve), and Keep & sell takes ~45 s for all profiles.
 
 ## Synergies (`SYNERGY_DEFAULTS` in `rules.py`, `[synergies]` in each prefs file)
 Pairs of effects/curses worth extra points when both are in the build, on top of each one's own weight. A pair counts
@@ -133,9 +146,10 @@ small inventories and random weights.
 ## Changing preferences (all in `prefs/<character>.toml`)
 - **Effect value**: edit the number on its line (search by name or ID). Negative = actively bad.
 - **Stacking**: `[stacking]` counts every copy; `[once]` counts once. Move the line to switch.
-- **Derived effects** (marked "derived" in the editor) change via the damage model or the base rally weight.
-- **Rally** (Partial HP Restoration upon Post-Damage Attacks): weight +0 in `[once]`; +1, +2 and +1 with +2 are worth
-  1.25x, 1.3x and 1.25 x 1.3 = 1.625x of it (`RALLY_VALUE` in `rules.py`). +0 adds nothing next to a tier; duplicates add nothing.
+- **Rally** (Partial HP Restoration upon Post-Damage Attacks): weight +0, +1 and +2 in `[once]`, each its value on its
+  own; +1 with +2 is worth w(+1) x w(+2) / w(+0) (their healing multipliers multiply). +0 adds nothing next to a tier;
+  duplicates add nothing.
+- **Synergy model**: `[synergy]` (see "Multiplicative synergy"), or the Synergy row on the Builds tab.
 - **Synergies**: `[synergies]` overrides the flat pair bonuses (see "Synergies"); 0 turns one off.
 - **Curses**: `[curses]` per copy, plus `curse_count_penalty` per curse of any kind.
 - **Vessels**: every character's 11 vessels are listed (colors from the sheet's Chalices tab); comment out a line to exclude it.

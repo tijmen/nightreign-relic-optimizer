@@ -4,18 +4,19 @@ Sources: the reference sheet (reference/useful_info.xlsx, "Stackable with self?"
 (reference/game_data.json, from the Attack Power Calculator). Everything here is fact about the game, not preference:
   * ALIASES       - IDs that are the same effect (unique-relic variants); scored as one effect.
   * Rally tiers   - +0 just turns the effect on; +1/+2 override it (so +0 adds nothing next to them); +1 stacks with +2;
-                    exact duplicates add nothing. You weight +0; +1, +2 and +1 with +2 are worth RALLY_VALUE times that.
+                    exact duplicates add nothing. You weight +0, +1 and +2 (each on its own); +1 with +2 is worth
+                    w(+1) x w(+2) / w(+0) (their healing multipliers multiply).
   * EXCLUSIVE     - effects that don't stack with each other; only the best one counts.
-  * Damage model  - Physical Attack Up tiers, Improved Melee Attack Power, Strength +n and Strength curses are valued as
-                    % damage (points_per_pct_damage per 1%), Strength via the character's real stat scaling across levels.
-                    With damage_model.derive_dex, Dexterity +n and the Dexterity curses are derived the same way.
-                    A stat curse's [curses] weight, if listed, is added on top: it prices the other stat the curse lowers.
+  * Multiplicative synergy - damage multipliers (Physical Attack Up, Improved X Attack Power, Strength, ...) that hit the
+                    same attacks multiply. Your weights are their linear values; MultSynergy adds what multiplying adds
+                    on top (a prefs file's [synergy] table says how your damage splits by source, weapon class and
+                    element). See MultSynergy.
   * Synergies     - flat bonuses/penalties for pairs present together (a status curse with All Resistances Down or its
                     resistance, Dormant Power with its weapon class's effects, ...). SYNERGY_DEFAULTS, overridable in a
                     prefs file's [synergies] table. These are judgment calls, not game facts, kept here with the rules
                     because they're built from effect names.
 """
-import csv, json, math, re
+import re
 from pathlib import Path
 
 GAME_DATA = Path(__file__).with_name("reference") / "game_data.json"
@@ -49,14 +50,6 @@ EXCLUSIVE = {   # name pattern -> why
     r"^Changes compatible armament's ": "one starting armament: only one skill/spell change can apply",
     r"^Dormant Power Helps Discover": "only one preferred weapon class applies",
 }
-
-# Unconditional damage multipliers (reference sheet), valued as 100*ln(multiplier) % so stacking copies multiply.
-DAMAGE_MULT = {7001400: 1.04, 7001401: 1.05, 7001402: 1.06, 6001400: 1.105, 6001401: 1.12,
-               7006600: 1.05}   # Improved Melee Attack Power: 1.05x all attack power
-STR_EFFECTS = {7000300: 1, 7000301: 2, 7000302: 3}   # Strength +1/2/3 (stat points)
-STR_CURSES = {6830000: -3, 6830300: -3}              # Reduced Strength and Intelligence / Faith and Strength
-DEX_EFFECTS = {7000400: 1, 7000401: 2, 7000402: 3}   # Dexterity +1/2/3 (only with derive_dex)
-DEX_CURSES = {6830100: -3, 6830200: -3}              # Reduced Dexterity and Faith / Dexterity and Intelligence
 
 # Synergies: pairs of effects/curses worth extra points when both are in the build (once per pair, however many copies).
 # Flat defaults; a prefs file's [synergies] table overrides any of them (0 turns a rule off). Pairs are built from
@@ -97,9 +90,112 @@ SYNERGY_DESC = {
 SYNERGY_EXCLUSIVE = {k for k in SYNERGY_DEFAULTS if k.startswith(("dormant_", "armament_"))}
 STATUS_ALIAS = {"Death": "Death Blight"}   # curse status name -> resistance status name
 
-DEFAULT_MODEL = dict(points_per_pct_damage=1.0, weapon="Raider's Greataxe", two_handed=0.0,
-                     level_weights={"5": 1, "9": 2, "13": 2, "15": 3}, derive_dex=False)
+ELEMS = ("magic", "fire", "lightning", "holy")
+SYNERGY_MODEL_DEFAULTS = dict(points_per_pct_damage=1.0, sources=dict(weapon=0.7, skill=0.15, art=0.1, other=0.05),
+                              weapon_classes={}, affinity_weapon=2 / 3, affinity_elemental=0.3,
+                              elements={e: 0.25 for e in ELEMS}, skill_art_elemental=0.0)
+HITS = ("weapon", "skill", "art")   # attack sources the multipliers below can apply to ("other": items, spells, status)
+# Damage multipliers (game values, reference sheet) and the parts of your damage they apply to:
+# (name pattern, multiplier from the match, predicate on a part, description).
+# A part is dict(src=weapon|skill|art|other, cls=weapon class or None, el=phys|magic|fire|lightning|holy).
+PHYS_UP = {None: 1.04, "1": 1.05, "2": 1.06, "3": 1.105, "4": 1.12}
+ELEM_UP = {None: 1.045, "1": 1.055, "2": 1.065, "3": 1.105, "4": 1.12}
+AFFINITY_UP = {None: 1.05, "1": 1.08, "2": 1.1}
+MULT_RULES = [
+    (r"^Physical Attack Up(?: \+(\d))?$", lambda m: PHYS_UP[m[1]],
+     lambda b, m: b["src"] in HITS and b["el"] == "phys", "physical attacks"),
+    (r"^Improved Melee Attack Power$", lambda m: 1.05, lambda b, m: b["src"] in HITS, "all attacks"),
+    (r"^(Magic|Fire|Lightning|Holy) Attack Power Up(?: \+(\d))?$", lambda m: ELEM_UP[m[2]],
+     lambda b, m: b["src"] in HITS and b["el"] == m[1].lower(), "{0} attacks"),
+    (r"^Improved Affinity Attack Power(?: \+(\d))?$", lambda m: AFFINITY_UP[m[1]],
+     lambda b, m: b["src"] in HITS and b["el"] in ELEMS, "elemental attacks"),
+    (r"^Improved Skill Attack Power$", lambda m: 1.15, lambda b, m: b["src"] == "skill", "Character Skill"),
+    (r"^Improved (?!Melee |Skill |Affinity )(.+?) Attack Power$", lambda m: 1.06 if m[1] == "Bow" else 1.09,
+     lambda b, m: b["src"] == "weapon" and b["cls"] == m[1], "{0} attacks"),
+    # Strength/Dexterity: what a point is worth depends on the character and weapon, which your weight already says:
+    # multiplier None = read it off the weight (1 + weight / (points_per_pct_damage x 100 x share it applies to))
+    (r"^(Strength|Dexterity) \+(\d)$", None,
+     lambda b, m: b["src"] == "weapon" and b["el"] == "phys", "physical weapon attacks"),
+]
+MULT_CURSE_RULES = [   # stat curses: lower physical weapon damage, by what your weight says
+    (r"^Reduced .*\b(Strength|Dexterity)\b", None,
+     lambda b, m: b["src"] == "weapon" and b["el"] == "phys", "physical weapon attacks"),
+]
 
+
+class MultSynergy:
+    """Compounding of damage multipliers that hit the same attacks, on top of their (linear) weights.
+
+    Your damage is split into parts (source x weapon class x element, shares from the [synergy] table). Each damage
+    multiplier (game value, MULT_RULES; Strength/Dexterity and stat curses: read off your weight) applies to some parts. Your weight stays the effect's value on its own; in each
+    part the multipliers present multiply, and the extra over adding them up, share x (product - 1 - sum of (m - 1)) x
+    100 x points_per_pct_damage, is the synergy (shared out per copy: see value()). An effect weighted 0 takes no part.
+    Parts hit by the same set of effects are merged ("groups")."""
+
+    def __init__(self, prefs):
+        cfg = {**SYNERGY_MODEL_DEFAULTS, **prefs.raw.get("synergy", {})}
+        self.cfg = cfg
+        self.k = 100 * float(cfg["points_per_pct_damage"])
+        src = {k: max(float(cfg["sources"].get(k, 0)), 0) for k in (*HITS, "other")}
+        tot = sum(src.values()) or 1
+        cls = {k: float(v) for k, v in cfg["weapon_classes"].items() if float(v) > 0}
+        ct = sum(cls.values())
+        cls = {k: v / ct for k, v in cls.items()} if ct else {None: 1.0}
+        ew = {e: max(float(cfg["elements"].get(e, 0)), 0) for e in ELEMS}
+        et = sum(ew.values()) or 1
+        split = lambda frac: [("phys", 1 - frac)] + [(e, frac * ew[e] / et) for e in ELEMS]
+        wel = float(cfg["affinity_weapon"]) * float(cfg["affinity_elemental"])
+        parts = []
+        for c, cs in cls.items():
+            parts += [dict(src="weapon", cls=c, el=e, share=src["weapon"] / tot * cs * es) for e, es in split(wel)]
+        for s_ in ("skill", "art"):
+            parts += [dict(src=s_, cls=None, el=e, share=src[s_] / tot * es) for e, es in split(float(cfg["skill_art_elemental"]))]
+        parts.append(dict(src="other", cls=None, el="phys", share=src["other"] / tot))
+        parts = [b for b in parts if b["share"] > 1e-12]
+        # members: effect ID (or -curse ID) -> (multiplier - 1, covered part indexes, description)
+        weight = lambda e: prefs.stack.get(e, prefs.once.get(e, 0))
+        cand = [(e, n, weight(e), MULT_RULES) for e, n in prefs.names.items() if not n.startswith("[")]
+        cand += [(-c, n, prefs.curses.get(c, 0), MULT_CURSE_RULES) for c, n in prefs.curse_names.items()]
+        self.members, self.why = {}, {}
+        for k, n, w, rules_ in cand:
+            for pat, mult, pred, desc in rules_:
+                if (m := re.search(pat, n)) and w:
+                    cov = [i for i, b in enumerate(parts) if pred(b, m)]
+                    c = sum(parts[i]["share"] for i in cov)
+                    if c > 1e-9:
+                        x = mult(m) - 1 if mult else min(max(w / (self.k * c), -0.5), 0.5)
+                        self.members[k] = (x, cov)
+                        self.why[k] = f"x{1 + x:.3f} on {desc.format(*[g.lower() for g in m.groups() if g])} ({c:.0%} of your damage)"
+                    break
+        sets = {}
+        for i, b in enumerate(parts):
+            key = frozenset(k for k, (_, cov) in self.members.items() if i in cov)
+            if len(key) and key:
+                sets[key] = sets.get(key, 0) + b["share"]
+        self.groups = [(share, sorted(key)) for key, share in sets.items()]   # [(share, [member, ...])]
+
+    def value(self, counts):
+        """(total synergy points, {member: points per copy}) for member counts (copies that score).
+
+        In a group, synergy = product of (1 + x) over the copies - 1 - sum of x = the sum, over every set of 2+ copies,
+        of the product of their x. Each such term is shared equally by the copies in it (the Shapley value), so
+        identical copies get equal shares and a buff next to a curse gets a negative share. Per copy t that is
+        x_t * (integral over z in [0, 1] of the product over the other copies of (1 + x z) dz - 1)."""
+        total, per = 0.0, {}
+        for share, ms in self.groups:
+            ns = [(k, counts.get(k, 0), self.members[k][0]) for k in ms if counts.get(k, 0)]
+            if sum(c for _, c, _ in ns) < 2:
+                continue
+            K = self.k * share
+            for k, c, x in ns:
+                poly = [1.0]   # product over the other copies of (1 + x z), coefficients by power of z
+                for k2, c2, x2 in ns:
+                    for _ in range(c2 - (k2 == k)):
+                        poly = [a + x2 * b for a, b in zip(poly + [0.0], [0.0] + poly)]
+                phi = K * x * (sum(a / (j + 1) for j, a in enumerate(poly)) - 1)
+                per[k] = per.get(k, 0) + phi
+                total += phi * c
+        return total, per
 
 def canon(e):
     return ALIASES.get(e, e)
@@ -153,89 +249,23 @@ def label(prefs, k):
     return prefs.curse_names.get(-k, str(-k)) if k < 0 else prefs.names.get(k, str(k))
 
 
-class DamageModel:
-    """% physical attack-power change from a Strength/Dexterity delta, averaged over character levels (and 1H/2H share)."""
-
-    def __init__(self, cfg, character):
-        game = json.loads(GAME_DATA.read_text(encoding="utf-8"))
-        self.cfg = {**DEFAULT_MODEL, **cfg}
-        self.ppp = float(self.cfg["points_per_pct_damage"])
-        if self.cfg["weapon"] not in game["weapons"]:
-            raise ValueError(f"damage_model.weapon {self.cfg['weapon']!r} not in reference/game_data.json")
-        self.wep = game["weapons"][self.cfg["weapon"]]
-        self.curve = game["curves"][self.wep["curve"]]
-        self.levels = {int(k): float(v) for k, v in self.cfg["level_weights"].items() if float(v) > 0}
-        self.note = ""
-        if character in game["heroes"]:
-            self.stats = {L: game["heroes"][character][str(L)] for L in self.levels}
-        else:   # no per-level data (calculator predates the DLC): the sheet's level-15 stats stand in for every level
-            with LV15_STATS.open(encoding="utf-8") as f:
-                row = next(r for r in csv.DictReader(f, delimiter="	") if r["Name"] == character)
-            self.levels = {15: 1.0}
-            self.stats = {15: dict(strength=int(float(row["Strength"])), dexterity=int(float(row["Dexterity"])))}
-            self.note = f"; level 15 only: no per-level stats for {character}"
-        self.two = min(max(float(self.cfg["two_handed"]), 0.0), 1.0)
-
-    def ap(self, strength, dex, two_hand):
-        if two_hand and self.wep["two_hand_bonus"]:
-            strength = int(strength * 1.5)
-        g = lambda s: self.curve[max(1, min(int(s), len(self.curve) - 1))]
-        return self.wep["base"] * (1 + self.wep["str"] / 100 * g(strength) / 100 + self.wep["dex"] / 100 * g(dex) / 100)
-
-    def stat_pct(self, stat, delta):
-        """Level-weighted mean of 100*ln(AP with `stat` + delta / AP without), in % damage."""
-        ds, dd = (delta, 0) if stat == "strength" else (0, delta)
-        tot = sum(self.levels.values())
-        out = 0.0
-        for L, wt in self.levels.items():
-            s, d = self.stats[L]["strength"], self.stats[L]["dexterity"]
-            for two, share in ((False, 1 - self.two), (True, self.two)):
-                if share:
-                    out += wt * share * 100 * math.log(self.ap(s + ds, d + dd, two) / self.ap(s, d, two))
-        return out / tot
-
-    def mult_pct(self, m):
-        return 100 * math.log(m)
-
-
 def apply(prefs):
-    """Fill prefs' effective tables from its user weights + the rules above. Sets prefs.derived / prefs.rule_notes."""
-    model = DamageModel(prefs.raw.get("damage_model", {}), prefs.character)
-    derived, notes = {}, {}
-
-    def put(table, e, w, why):
-        prefs.once.pop(e, None); prefs.stack.pop(e, None)
-        table[e] = w
-        derived[("e", e)] = (w, why)
-
-    for e, m in DAMAGE_MULT.items():
-        pct = model.mult_pct(m)
-        put(prefs.stack, e, model.ppp * pct, f"{m}x damage = {pct:.2f}% (stacks multiplicatively)")
-    stats = [("strength", "Str", STR_EFFECTS, STR_CURSES)]
-    if model.cfg["derive_dex"]:
-        stats.append(("dexterity", "Dex", DEX_EFFECTS, DEX_CURSES))
-    src = f"with {model.cfg['weapon']} (level-weighted{model.note})"
-    for stat, short, effects, curses in stats:
-        for e, d in effects.items():
-            pct = model.stat_pct(stat, d)
-            put(prefs.stack, e, model.ppp * pct, f"+{d} {short} = {pct:+.2f}% damage {src}")
-        for c, d in curses.items():
-            pct = model.stat_pct(stat, d)
-            other = prefs.curses.get(c, 0)   # listed weight = the curse's other stat
-            prefs.curses[c] = model.ppp * pct + other
-            derived[("c", c)] = (prefs.curses[c], f"{d} {short} = {pct:+.2f}% damage {src}"
-                                 + (f"; {other:+g} from [curses] for the other stat" if other else ""))
+    """Fill prefs' effective tables from its user weights + the rules above. Sets prefs.rule_notes and prefs.mult."""
+    notes = {}
 
     # Rally: scored as the value of the set of tiers present (+0 counts only without a tier). The +0 weight is an "any"
-    # group (the mechanic), each tier adds its value over +0, and an "all" group adds what +1 with +2 is worth beyond that.
+    # group (the mechanic), each tier adds its own weight over +0, and an "all" group adds what +1 with +2 is worth
+    # beyond that: w(+1) x w(+2) / w(+0), since their healing multipliers multiply.
     w = prefs.once.pop(RALLY_BASE, 0)
-    val = {e: RALLY_VALUE[e] * w for e in RALLY_TIERS}
-    both = RALLY_VALUE["both"] * w
+    val = {e: prefs.once.pop(e, prefs.stack.pop(e, RALLY_VALUE[e] * w)) for e in RALLY_TIERS}
+    both = val[RALLY_TIERS[0]] * val[RALLY_TIERS[1]] / w if w else sum(val.values())
     prefs.groups["rally"] = ({RALLY_BASE, *RALLY_TIERS}, w, "any")
-    notes[RALLY_BASE] = (f"Rally: +0 / +1 / +2 / +1 with +2 = {w:g} / " + " / ".join(f"{v:.3g}" for v in val.values())
-                         + f" / {both:.3g} (fixed multiples of this weight); +0 adds nothing next to a tier, duplicates add nothing")
+    note = (f"Rally: +0 / +1 / +2 / +1 with +2 = {w:g} / " + " / ".join(f"{v:.3g}" for v in val.values())
+            + f" / {both:.3g} (+1 with +2 = w(+1) x w(+2) / w(+0)); +0 adds nothing next to a tier, duplicates add nothing")
     for e, v in val.items():
-        put(prefs.once, e, v - w, f"{v:.3g} on its own ({RALLY_VALUE[e]:.3g}x rally weight {w:g}); +0 adds nothing next to it")
+        prefs.once[e] = v - w
+        notes[e] = note
+    notes[RALLY_BASE] = note
     prefs.groups["rally +1 & +2"] = (set(RALLY_TIERS), both - sum(val.values()) + w, "all")
 
     for pat, why in EXCLUSIVE.items():
@@ -267,4 +297,7 @@ def apply(prefs):
     for k, by_w in partners.items():
         txt = "; ".join(f"{w:+g} with " + ", ".join(sorted(ys)) for w, ys in sorted(by_w.items()))
         notes[k] = (notes.get(k, "") + f" Synergy (once per pair, rules.py / [synergies]): {txt}.").strip()
-    prefs.derived, prefs.rule_notes, prefs.model = derived, notes, model
+    prefs.mult = MultSynergy(prefs)
+    for k, why in prefs.mult.why.items():
+        notes[k] = (notes.get(k, "") + f" Multiplies with other damage multipliers on the same attacks: {why}.").strip()
+    prefs.rule_notes = notes

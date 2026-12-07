@@ -9,8 +9,9 @@ Pick a nightfarer (prefs/<character>.toml) and Deep of Night or normal expeditio
 memory on every change; "Save" writes them back to that character's file (comments and layout kept), so the
 command-line relic_opt.py sees the same weights.
 """
-import argparse, json, re, threading, time, tomllib, webbrowser
+import argparse, json, os, re, threading, time, tomllib, webbrowser
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -48,18 +49,19 @@ def parse_lines(text):
 
 def toml_value(v):
     if isinstance(v, dict):
-        return "{ " + ", ".join(f"{k} = {toml_value(x)}" for k, x in v.items()) + " }"
+        key = lambda k: k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else json.dumps(k)
+        return "{ " + ", ".join(f"{key(k)} = {toml_value(x)}" for k, x in v.items()) + " }" if v else "{}"
     if isinstance(v, bool):
         return "true" if v else "false"
     return json.dumps(v) if isinstance(v, str) else num(float(v))
 
 
 def save(path, st):
-    """Write weights/kinds/damage model/globals/vessel toggles back into a prefs file, keeping everything else."""
+    """Write weights/kinds/synergy model/globals/vessel toggles back into a prefs file, keeping everything else."""
     lines = Path(path).read_text(encoding="utf-8").splitlines()
     want = {(e["kind"] == "curse", e["id"]): e for e in st["entries"]}
     vessels_on = {v["name"]: v["on"] for v in st["vessels"]}
-    model = st.get("damage_model", {})
+    model = st.get("synergy", {})
     out, moved, table = [], [], None
     syn = {k: float(w) for k, w in st.get("synergies", {}).items()}   # written if changed or already in the file
     file_syn = tomllib.loads(Path(path).read_text(encoding="utf-8")).get("synergies", {})
@@ -67,7 +69,7 @@ def save(path, st):
     for line in lines:
         if m := TABLE.match(line):
             table = m.group(1)
-        elif table == "damage_model" and (m := re.match(r"^(\w+)(\s*=\s*)(.*?)(\s+#.*)?$", line)) and m.group(1) in model:
+        elif table == "synergy" and (m := re.match(r"^(\w+)(\s*=\s*)(.*?)(\s+#.*)?$", line)) and m.group(1) in model:
             line = m.group(1) + m.group(2) + toml_value(model[m.group(1)]) + (m.group(4) or "")
         elif (m := LINE.match(line)) and table in KIND:
             e = want.get((table == "curses", int(m.group(1))))
@@ -112,6 +114,7 @@ class App:
         if not self.characters:
             raise SystemExit(f"no prefs files in {ro.PREFS_DIR}")
         self.lock = threading.Lock()
+        self.pool_ex = ProcessPoolExecutor(min(16, os.cpu_count() or 4))   # vessels solved in parallel (warm workers)
         self.keep_lock, self.keep_cache = threading.Lock(), {}
         self.reload()
 
@@ -150,11 +153,6 @@ class App:
             e["n"], e["d"] = self.inv[(c, e["id"], False)], self.inv[(c, e["id"], True)]
         prefs = ro.Prefs(None, self.pool, raw)
         ref = ro.load_ref()
-        for (k, i), (w, why) in sorted(prefs.derived.items()):   # read-only rows computed by rules.py
-            c = k == "c"
-            entries.append(dict(kind="curse" if c else "stack" if i in prefs.stack else "once", cat="Derived from game rules",
-                                id=i, w=w, name=(prefs.curse_names if c else prefs.names).get(i, str(i)), derived=True,
-                                why=why, n=self.inv[(c, i, False)], d=self.inv[(c, i, True)]))
         for e in entries:   # reference-sheet row for the table, plus its stacking verdict and any game rule
             e["rule"] = prefs.rule_notes.get(-e["id"] if e["kind"] == "curse" else e["id"])
             r = ref["curses" if e["kind"] == "curse" else "effects"].get(str(e["id"]))
@@ -162,13 +160,14 @@ class App:
                                   stack=r["stack"], notes=r["notes"])
             e["ref_kind"] = None if e["kind"] == "curse" else ro.ref_kind(e["id"], ref)
         game = json.loads(rules.GAME_DATA.read_text(encoding="utf-8"))
+        classes = sorted({w["cls"] for w in game["weapons"].values()})
         sw = {**rules.SYNERGY_DEFAULTS, **raw.get("synergies", {})}
         pairs = {k: sorted(g[len("synergy: "):] for g, r in prefs.synergy_rule.items() if r == k) for k in sw}
         synergies = [dict(key=k, w=float(sw[k]), default=float(d), desc=rules.SYNERGY_DESC[k], pairs=pairs[k],
                           min=0 if k in rules.SYNERGY_EXCLUSIVE else None) for k, d in rules.SYNERGY_DEFAULTS.items()]
         return dict(export=self.source.name, relic_count=len(self.relics), guaranteed=len(self.pool) - len(self.relics), prefs=f"prefs/{path.name}", character=character,
                     characters=self.characters, mode=prefs.mode, entries=entries, vessels=vessels,
-                    damage_model=prefs.model.cfg, weapons=sorted(game["weapons"]),
+                    synergy=prefs.mult.cfg, classes=classes,
                     curse_count_penalty=raw.get("curse_count_penalty", 0), synergies=synergies,
                     unknown=len(prefs.unknown_effects) + len(prefs.unknown_curses))
 
@@ -191,13 +190,13 @@ class App:
             return r
 
     def edited(self, st):
-        """A profile's prefs file, parsed, with the page's edits (weights, stacking, damage model, vessels) applied."""
+        """A profile's prefs file, parsed, with the page's edits (weights, stacking, synergy model, vessels) applied."""
         raw = tomllib.loads(self.path(st["character"]).read_text(encoding="utf-8"))
-        user = [e for e in st["entries"] if not e.get("derived")]
+        user = st["entries"]
         raw["stacking"] = {str(e["id"]): e["w"] for e in user if e["kind"] == "stack"}
         raw["once"] = {str(e["id"]): e["w"] for e in user if e["kind"] == "once"}
         raw["curses"] = {str(e["id"]): e["w"] for e in user if e["kind"] == "curse"}
-        raw["damage_model"] = st["damage_model"]
+        raw["synergy"] = st["synergy"]
         raw["curse_count_penalty"] = st["curse_count_penalty"]
         raw["vessels"] = [v for v in st["vessels"] if v["on"]]
         if "synergies" in st:
@@ -210,16 +209,14 @@ class App:
         t0 = time.perf_counter()
         with self.lock:
             pool = self.pool if st.get("guaranteed", True) else self.relics
-            prefs = ro.Prefs(None, pool, raw)
-            types = ro.relic_types(pool, prefs)
+            prefs = ro.Prefs(None, pool, raw)   # for describe(); the workers build their own
             n = st.get("n", 3)
             if st.get("mode") == "per_vessel":
-                _, per = ro.best_builds(types, prefs, raw["vessels"], 0, 1, deep)
+                _, per = ro.best_builds_parallel(self.pool_ex, raw, pool, 0, 1, deep)
                 res = sorted((p[0] for p in per.values() if p), key=lambda r: -r["score"])[:n]
             else:
-                res, _ = ro.best_builds(types, prefs, raw["vessels"], n, 0, deep)
-        derived = {f"{k}{i}": dict(w=w, why=why) for (k, i), (w, why) in prefs.derived.items()}
-        return dict(builds=[self.describe(r, prefs, raw["vessels"], deep) for r in res], derived=derived,
+                res, _ = ro.best_builds_parallel(self.pool_ex, raw, pool, n, 0, deep)
+        return dict(builds=[self.describe(r, prefs, raw["vessels"], deep) for r in res],
                     ms=round((time.perf_counter() - t0) * 1000))
 
     def describe(self, res, prefs, vessels, deep=True):
@@ -228,6 +225,8 @@ class App:
         seen, slots = set(), []
         present = {k for _, t in res["build"] for k in t["keys"]}
         losers, active = ro.active_rules(present, prefs)
+        counts = ro.mult_counts([t for _, t in res["build"]], prefs, losers)
+        mult_total, mult = prefs.mult.value(counts)   # multiplicative synergy per scoring copy
 
         def groups(k):
             """Active rule groups with member k not yet shown: (weight, note text, synergy text)."""
@@ -258,14 +257,17 @@ class App:
                         w, note = 0, "exclusive: a better effect of the same group counts instead"
                     seen.add(e)
                 gw, gnote, syn = groups(e)
+                mw = mult.get(e, 0.0) if w or e in prefs.stack else 0.0   # 0 on copies that don't score
                 curse = None
                 if c is not None:
                     cw, _, csyn = groups(-c)
-                    curse = dict(id=c, name=cn, w=prefs.curse_w(c) + cw, syn=csyn)
-                effs.append(dict(id=e, name=name, w=w + gw, note=note + gnote, syn=syn, curse=curse))
+                    curse = dict(id=c, name=cn, w=prefs.curse_w(c) + cw, syn=csyn, mult=mult.get(-c, 0.0),
+                                 mult_why=prefs.mult.why.get(-c, ""))
+                effs.append(dict(id=e, name=name, w=w + gw, note=note + gnote, syn=syn, curse=curse, mult=mw,
+                                 mult_why=prefs.mult.why.get(e, "")))
             slots.append(dict(label=f"{'D' if t['deep'] else 'N'}{s + 1}", color=colors[s], rows=t["rows"], ref=t["ref"],
                               name=t["name"], effects=effs))
-        return dict(score=round(res["score"], 2), vessel=res["vessel"], normal=v["normal"], deep=v["deep"] if deep else "",
+        return dict(score=round(res["score"], 2), mult=round(mult_total, 2), vessel=res["vessel"], normal=v["normal"], deep=v["deep"] if deep else "",
                     also=res["also"], slots=slots)
 
 

@@ -19,7 +19,7 @@ The web UI (relic_ui.py, "Keep & sell" tab) shows the same lists; this writes th
 Usage: uv run favorites.py [save.sl2] [--slot NAME] [--main Raider [--main "Wylder (Halo Scythe)" ...]] [--keep-score 12]
        [--top 3] [--main-per-vessel 3] [--unfavorite]
 """
-import argparse, struct, tomllib
+import argparse, os, struct, tomllib
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -141,7 +141,7 @@ def standalone_scores(rel, chars, raws=None):
     return sc
 
 
-def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, main_per_vessel=3, workers=8, raws=None):
+def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, main_per_vessel=3, workers=None, raws=None):
     """The relics to favorite, and the favorited ones you could unfavorite and sell. `path`: a save (default: yours) or
     an .xlsx export (no favorite flags: none counted). Returns dict(keep=[relic dict + reasons], unfavorite=[same],
     total, favorited, unsellable, sell, mains, keep_score, top, source, has_favorites). `sell` counts sellable relics
@@ -158,7 +158,7 @@ def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, m
     mains = [c for c in mains if c in chars]
     raws = raws or {}
     jobs = [(c, m, top, main_per_vessel, c in mains, str(src), slot, raws.get(c)) for c in chars for m in ro.MODES]
-    with ProcessPoolExecutor(min(workers, len(jobs))) as ex:
+    with ProcessPoolExecutor(min(workers or os.cpu_count() or 8, len(jobs))) as ex:
         results = [x for out in ex.map(solve, jobs) for x in out]
 
     need, reasons = defaultdict(int), defaultdict(list)   # head row -> copies needed / why

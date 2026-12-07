@@ -89,6 +89,9 @@ td.name .ref.rule { color: var(--accent); }
 .eff.curse { padding-left: 16px; }
 .b { font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; min-width: 34px; text-align: center; flex: none; }
 .b.pos { color: var(--pos); background: var(--pos-bg); } .b.neg { color: var(--neg); background: var(--neg-bg); } .b.zero { color: var(--zero); background: var(--zero-bg); }
+.b.m { font-weight: 500; background: none; border: 1px solid; min-width: 30px; opacity: .8; margin-left: -2px; }
+.multsum { font-size: 12px; font-weight: 400; color: var(--muted); }
+input.bad { outline: 1px solid var(--neg); }
 .eff .note { color: var(--muted); font-size: 11px; }
 .eff.curse .n { color: var(--neg); }
 .err { color: var(--neg); white-space: pre-wrap; }
@@ -157,7 +160,7 @@ body:not(.tab-keep) #keep { display: none; }
     <div class="toolbar">
       <input type="search" id="q" placeholder="Filter by name or ID…" autocomplete="off">
       <select id="kind">
-        <option value="">All</option><option value="eff">Effects</option><option value="curse">Curses</option><option value="derived">Derived</option><option value="syn">Synergies</option>
+        <option value="">All</option><option value="eff">Effects</option><option value="curse">Curses</option><option value="syn">Synergies</option>
       </select>
       <label class="chk"><input type="checkbox" id="nonzero"> Nonzero</label>
       <label class="chk"><input type="checkbox" id="modonly"> Edited</label>
@@ -176,12 +179,15 @@ body:not(.tab-keep) #keep { display: none; }
       <label class="chk">Show <select id="n"><option>3</option><option>5</option><option>8</option></select></label>
       <label class="chk">Per-curse penalty <input type="number" id="ccp" step="0.5" style="width:64px"></label>
       <div class="vessels" id="vessels"></div>
-      <div class="dm" title="Physical Attack Up, Improved Melee Attack Power, Strength +n and Strength curses are computed from this">
-        <b>Damage model</b>
-        <label class="chk">Points per 1% damage <input type="number" id="dm-ppp" step="0.1" style="width:64px"></label>
-        <label class="chk">Weapon <select id="dm-weapon"></select></label>
-        <label class="chk" title="0 = always one-handed, 1 = always two-handed">2H share <input type="number" id="dm-two" min="0" max="1" step="0.1" style="width:60px"></label>
-        <label class="chk" title="Character level: weight, e.g. boss fights around 9, 13 and 15">Levels <input type="text" id="dm-levels"></label>
+      <div class="dm" title="How damage multipliers compound: the second, lighter sticker next to an effect. Your damage is split by source, weapon class and element; multipliers on the same attacks multiply, and the extra over adding up your weights is shared by the effects stacking there.">
+        <b>Synergy</b>
+        <label class="chk" title="Points for 1% more total damage: scales the synergy stickers">Points per 1% damage <input type="number" id="sy-ppp" step="0.05" style="width:64px"></label>
+        <label class="chk" title="Share of your damage from weapon attacks / Character Skill / Ultimate Art / anything else (normalized)">Damage from <input type="text" id="sy-src" style="width:240px"></label>
+        <label class="chk" title="How often you run each weapon class (normalized), e.g. Colossal Weapon: 0.4, Great Hammer: 0.3">Weapons <input type="text" id="sy-cls" style="width:300px" list="sy-classes"></label>
+        <label class="chk" title="Share of runs on an affinity weapon (70% physical, 30% elemental); the rest pure physical">Affinity weapon <input type="number" id="sy-aff" min="0" max="1" step="0.05" style="width:60px"></label>
+        <label class="chk" title="How often each affinity element (normalized)">Elements <input type="text" id="sy-el" style="width:260px"></label>
+        <label class="chk" title="Share of Character Skill and Ultimate Art damage that's elemental">Skill/Art elemental <input type="number" id="sy-sae" min="0" max="1" step="0.05" style="width:60px"></label>
+        <datalist id="sy-classes"></datalist>
       </div>
     </div>
     <div id="results"><div class="empty">Loading…</div></div>
@@ -195,6 +201,9 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch { retu
 const key = e => (e.kind === "curse" ? "c" : "e") + e.id;
 const cls = w => w > 0 ? "pos" : w < 0 ? "neg" : "zero";
 const fmt = w => (w > 0 ? "+" : "") + (+w.toFixed(2));
+// second sticker: this copy's share of the multiplicative synergy (lighter colors); empty if it has none
+const multB = e => Math.abs(e.mult || 0) >= 0.005
+  ? `<span class="b m ${cls(e.mult)}" title="Synergy: compounding with the other damage multipliers on the same attacks (${esc(e.mult_why)})">${fmt(e.mult)}</span>` : "";
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 async function load(character) {
@@ -207,13 +216,23 @@ async function load(character) {
   showExp();
   $("#meta").textContent = `${S.export} (${S.relic_count} relics; ${S.guaranteed} guaranteed not owned yet) · ${S.prefs}` + (S.unknown ? ` · ⚠ ${S.unknown} IDs not in prefs (run --sync)` : "");
   $("#ccp").value = S.curse_count_penalty;
-  $("#dm-weapon").innerHTML = S.weapons.map(w => `<option>${esc(w)}</option>`).join("");
   fillModel(); render(); renderVessels(); solve();
 }
+const mapText = m => Object.entries(m || {}).map(([k, v]) => `${k}: ${+(+v).toFixed(3)}`).join(", ");
+function parseMap(text) {   // "Colossal Weapon: 0.4, Greataxe: 0.3" -> {name: share}; null if malformed
+  const out = {};
+  for (const part of text.split(",").map(p => p.trim()).filter(Boolean)) {
+    const i = part.lastIndexOf(":"); if (i < 0) return null;
+    const k = part.slice(0, i).trim(), v = parseFloat(part.slice(i + 1)); if (!k || Number.isNaN(v) || v < 0) return null;
+    out[k] = v;
+  }
+  return out;
+}
 function fillModel() {
-  const m = S.damage_model;
-  $("#dm-ppp").value = m.points_per_pct_damage; $("#dm-weapon").value = m.weapon; $("#dm-two").value = m.two_handed;
-  $("#dm-levels").value = Object.entries(m.level_weights).map(([l, w]) => `${l}:${w}`).join(", ");
+  const m = S.synergy;
+  $("#sy-ppp").value = m.points_per_pct_damage; $("#sy-src").value = mapText(m.sources); $("#sy-cls").value = mapText(m.weapon_classes);
+  $("#sy-aff").value = m.affinity_weapon; $("#sy-el").value = mapText(m.elements); $("#sy-sae").value = m.skill_art_elemental;
+  $("#sy-classes").innerHTML = S.classes.map(c => `<option value="${esc(mapText({ ...m.weapon_classes, [c]: 0.2 }))}">`).join("");
 }
 
 function render() {
@@ -225,19 +244,18 @@ function render() {
       if (c !== cat) { rows.push(`<tr class="cat" data-cat="${esc(c)}"><td colspan="4">${esc(c)}</td></tr>`); cat = c; }
       const stk = e.kind === "curse" ? `<span title="Curses always stack">stacks</span>`
         : `<label class="chk" title="Checked: every copy counts. Unchecked: counts once."><input type="checkbox" data-i="${i}" class="stk" ${e.kind === "stack" ? "checked" : ""}> stacks</label>`;
-      const wcell = e.derived ? `<span class="dv ${cls(e.w)}" id="dv-${key(e)}" title="Computed from game rules; not editable">${(+e.w.toFixed(2))}</span>`
-        : `<input type="number" step="0.5" data-i="${i}" value="${e.w}" class="${cls(e.w)}">`;
-      rows.push(`<tr class="row" id="r-${key(e)}" data-i="${i}" data-kind="${e.derived ? "derived" : e.kind === "curse" ? "curse" : "eff"}">
+      const wcell = `<input type="number" step="0.5" data-i="${i}" value="${e.w}" class="${cls(e.w)}">`;
+      rows.push(`<tr class="row" id="r-${key(e)}" data-i="${i}" data-kind="${e.kind === "curse" ? "curse" : "eff"}">
         <td class="w">${wcell}</td>
-        <td class="name">${esc(e.name)} <small>${e.id}</small>${e.derived ? `<span class="tag">derived</span>` : ""}<span class="flag hidden" id="f-${key(e)}"></span>
-          ${e.derived ? `<div class="ref rule" id="dw-${key(e)}">${esc(e.why)}</div>` : ""}${e.rule ? `<div class="ref rule">${esc(e.rule)}</div>` : ""}${refLine(e)}</td>
-        <td class="stk">${e.derived ? (e.kind === "once" ? "once" : "stacks") : stk}</td>
+        <td class="name">${esc(e.name)} <small>${e.id}</small><span class="flag hidden" id="f-${key(e)}"></span>
+          ${e.rule ? `<div class="ref rule">${esc(e.rule)}</div>` : ""}${refLine(e)}</td>
+        <td class="stk">${stk}</td>
         <td class="inv" title="Copies in inventory: normal · deep">${e.n ? "N " + e.n : ""}${e.n && e.d ? " · " : ""}${e.d ? "D " + e.d : ""}</td></tr>`);
     }
   };
   const idx = S.entries.map((e, i) => [i, e]);
-  section("Effects", idx.filter(([, e]) => e.kind !== "curse" && !e.derived));
-  section("Curses", idx.filter(([, e]) => e.kind === "curse" && !e.derived));
+  section("Effects", idx.filter(([, e]) => e.kind !== "curse"));
+  section("Curses", idx.filter(([, e]) => e.kind === "curse"));
   rows.push(`<tr class="cat" data-cat="Synergies"><td colspan="4">Synergies · extra points when both halves of a pair are in the build (once per pair)</td></tr>`);
   S.synergies.forEach((s, j) => {
     const tip = s.pairs.length ? s.pairs.join("\n") : "no pairs among your relics for this profile";
@@ -267,9 +285,9 @@ function showExp() { for (const b of $("#exp").children) b.classList.toggle("on"
 const dots = (n, d) => `<span class="dots">${[...n].map(c => `<span class="dot ${c}"></span>`).join("")}${d ? `<span class="sep"></span>` : ""}${[...d].map(c => `<span class="dot ${c}"></span>`).join("")}</span>`;
 
 function synMod(j) { return S.synergies[j].w !== orig.synergies[j].w; }
-function isMod(i) { const a = S.entries[i], b = orig.entries[i]; return !a.derived && (a.w !== b.w || a.kind !== b.kind); }
+function isMod(i) { const a = S.entries[i], b = orig.entries[i]; return a.w !== b.w || a.kind !== b.kind; }
 function dirty() {
-  return S.entries.some((_, i) => isMod(i)) || JSON.stringify(S.damage_model) !== JSON.stringify(orig.damage_model)
+  return S.entries.some((_, i) => isMod(i)) || JSON.stringify(S.synergy) !== JSON.stringify(orig.synergy)
     || S.curse_count_penalty !== orig.curse_count_penalty || S.synergies.some((_, j) => synMod(j)) || S.vessels.some((v, i) => v.on !== orig.vessels[i].on);
 }
 
@@ -320,18 +338,16 @@ $("#ccp").addEventListener("input", e => { const w = parseFloat(e.target.value);
 $("#n").addEventListener("input", solve);
 $("#guar").checked = store.get("guaranteed") !== "0";   // on by default
 $("#guar").addEventListener("change", e => { store.set("guaranteed", e.target.checked ? "1" : "0"); solve(); });
-for (const id of ["#dm-ppp", "#dm-weapon", "#dm-two", "#dm-levels"]) $(id).addEventListener("input", () => {
-  const m = { ...S.damage_model }, ppp = parseFloat($("#dm-ppp").value), two = parseFloat($("#dm-two").value);
-  if (!Number.isNaN(ppp)) m.points_per_pct_damage = ppp;
-  if (!Number.isNaN(two)) m.two_handed = Math.min(1, Math.max(0, two));
-  m.weapon = $("#dm-weapon").value;
-  const lv = {};
-  for (const part of $("#dm-levels").value.split(",")) {
-    const [l, w] = part.split(":").map(x => parseFloat(x));
-    if (l >= 1 && l <= 15 && w >= 0) lv[String(Math.round(l))] = w;
+for (const id of ["#sy-ppp", "#sy-src", "#sy-cls", "#sy-aff", "#sy-el", "#sy-sae"]) $(id).addEventListener("input", () => {
+  const m = { ...S.synergy }, num = (id, lo, hi) => { const v = parseFloat($(id).value); return Number.isNaN(v) ? null : Math.min(hi, Math.max(lo, v)); };
+  const ppp = num("#sy-ppp", 0, 100), aff = num("#sy-aff", 0, 1), sae = num("#sy-sae", 0, 1);
+  if (ppp !== null) m.points_per_pct_damage = ppp;
+  if (aff !== null) m.affinity_weapon = aff;
+  if (sae !== null) m.skill_art_elemental = sae;
+  for (const [id, k] of [["#sy-src", "sources"], ["#sy-cls", "weapon_classes"], ["#sy-el", "elements"]]) {
+    const v = parseMap($(id).value); $(id).classList.toggle("bad", v === null); if (v !== null) m[k] = v;
   }
-  if (Object.keys(lv).length) m.level_weights = lv;
-  S.damage_model = m; changed();
+  S.synergy = m; changed();
 });
 $("#vessels").addEventListener("change", e => { const i = +e.target.dataset.v; S.vessels[i].on = e.target.checked; renderVessels(); changed(); });
 $("#exp").addEventListener("click", e => {
@@ -354,8 +370,8 @@ $("#save").addEventListener("click", async () => {
 });
 
 function payload() {
-  return { entries: S.entries.filter(e => !e.derived).map(e => ({ id: e.id, kind: e.kind, w: e.w, name: e.name, cat: e.cat })),
-    damage_model: S.damage_model, curse_count_penalty: S.curse_count_penalty,
+  return { entries: S.entries.map(e => ({ id: e.id, kind: e.kind, w: e.w, name: e.name, cat: e.cat })),
+    synergy: S.synergy, curse_count_penalty: S.curse_count_penalty,
     synergies: Object.fromEntries(S.synergies.map(s => [s.key, s.w])),
     vessels: S.vessels, mode, n: +$("#n").value, character: S.character, expedition,
     guaranteed: $("#guar").checked };
@@ -376,13 +392,6 @@ async function solve() {
   if (my !== seq || who !== S.character) return;   // a newer edit (or character switch) superseded this solve
   if (r.error) { status("Error", true); $("#results").innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
   status(`Solved in ${(r.ms / 1000).toFixed(1)} s`);
-  for (const [i, e] of S.entries.entries()) {
-    const d = e.derived && r.derived[key(e)]; if (!d) continue;
-    e.w = orig.entries[i].w = d.w; e.why = d.why;
-    const v = document.getElementById("dv-" + key(e)), y = document.getElementById("dw-" + key(e));
-    if (v) { v.textContent = +d.w.toFixed(2); v.className = "dv " + cls(d.w); }
-    if (y) y.textContent = d.why;
-  }
   showResults(r.builds);
 }
 
@@ -392,16 +401,16 @@ function showResults(builds) {
   const delta = prevTop ? top.score - prevTop.score : 0;
   const prevRows = prevTop ? new Set(prevTop.slots.map(s => s.rows[0])) : null;
   $("#results").innerHTML = builds.map((b, k) => `<div class="card">
-    <h2><span>#${k + 1}</span><span class="score">${b.score.toFixed(1)}</span>
+    <h2><span>#${k + 1}</span><span class="score">${b.score.toFixed(1)}</span>${Math.abs(b.mult) >= 0.005 ? `<span class="multsum" title="Of which multiplicative synergy (the lighter stickers)">incl. synergy ${fmt(b.mult)}</span>` : ""}
       ${k === 0 && prevTop && Math.abs(delta) > 1e-9 ? `<span class="b ${cls(delta)}">${fmt(delta)}</span>` : ""}
       <span>${esc(b.vessel)}</span>${dots(b.normal, b.deep)}
       ${b.also.length ? `<span class="also">same relics fit: ${esc(b.also.join(", "))}</span>` : ""}</h2>
     ${b.slots.map(s => `<div class="slot ${k === 0 && prevRows && !prevRows.has(s.rows[0]) ? "changed" : ""}">
       <div class="lab"><span class="dot ${s.color}"></span>${s.label}</div>
       <div><div class="rel">${esc(s.name)} <small>${s.rows[0] < 0 ? "guaranteed, not owned yet" : `${esc(s.ref)}${s.rows[0]}${s.rows.length > 1 ? ` (dupes: ${s.rows.slice(1).join(", ")})` : ""}`}</small></div>
-      ${s.effects.map(e => `<div class="eff" data-k="e${e.id}" title="${esc(e.note)}"><span class="b ${cls(e.w)}">${fmt(e.w)}</span><span class="n">${esc(e.name)}</span>
+      ${s.effects.map(e => `<div class="eff" data-k="e${e.id}" title="${esc(e.note)}"><span class="b ${cls(e.w)}">${fmt(e.w)}</span>${multB(e)}<span class="n">${esc(e.name)}</span>
           ${/^(duplicate|inert|exclusive)/.test(e.note) ? `<span class="note">${esc(e.note)}</span>` : ""}${e.syn ? `<span class="note">${esc(e.syn)}</span>` : ""}</div>
-        ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span><span class="n">${esc(e.curse.name)}</span>${e.curse.syn ? `<span class="note">${esc(e.curse.syn)}</span>` : ""}</div>` : ""}`).join("")}
+        ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span>${multB(e.curse)}<span class="n">${esc(e.curse.name)}</span>${e.curse.syn ? `<span class="note">${esc(e.curse.syn)}</span>` : ""}</div>` : ""}`).join("")}
       </div></div>`).join("")}
   </div>`).join("");
   prevTop = top;
