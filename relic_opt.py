@@ -529,6 +529,9 @@ def best_builds(types, prefs, vessels, top, per_vessel, deep=True):
     return results, per
 
 
+_JOB_CACHE = {}   # (prefs, relics, vessel, mode, n) -> builds: an unchanged vessel isn't solved again (Revert, toggles)
+
+
 def _vessel_job(job):
     """Worker: one vessel's best n builds (score, [(slot, relic type)]) for parsed prefs `raw` over `relics`."""
     raw, relics, vessel, deep, n = job
@@ -543,7 +546,15 @@ def best_builds_parallel(executor, raw, relics, top, per_vessel, deep=True):
     vessels = raw["vessels"]
     want = max(top, per_vessel)
     ns = [want] * len(vessels)
-    lists = list(executor.map(_vessel_job, [(raw, relics, v, deep, want) for v in vessels]))
+    rk = (json.dumps({k: v for k, v in raw.items() if k != "vessels"}, sort_keys=True, default=str),
+          tuple((r["row"], r.get("relic_id"), tuple(e for e, *_ in r["effects"])) for r in relics))
+    key = lambda v, n: (rk, json.dumps(v, sort_keys=True), deep, n)
+    todo = [v for v in vessels if key(v, want) not in _JOB_CACHE]
+    for v, sols in zip(todo, executor.map(_vessel_job, [(raw, relics, v, deep, want) for v in todo])):
+        _JOB_CACHE[key(v, want)] = sols
+    while len(_JOB_CACHE) > 2000:   # oldest first
+        del _JOB_CACHE[next(iter(_JOB_CACHE))]
+    lists = [_JOB_CACHE[key(v, want)] for v in vessels]
     while True:
         order = sorted(((-sc, vi, k, build) for vi, sols in enumerate(lists) for k, (sc, build) in enumerate(sols)),
                        key=lambda r: r[:3])
