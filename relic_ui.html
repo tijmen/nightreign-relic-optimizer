@@ -92,6 +92,7 @@ td.name .ref.rule { color: var(--accent); }
 .b { font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; min-width: 34px; text-align: center; flex: none; }
 .b.pos { color: var(--pos); background: var(--pos-bg); } .b.neg { color: var(--neg); background: var(--neg-bg); } .b.zero { color: var(--zero); background: var(--zero-bg); }
 .b.m { font-weight: 500; background: none; border: 1px solid; min-width: 30px; opacity: .8; margin-left: -2px; }
+.b.s { font-weight: 500; background: none; border: 1px dashed; min-width: 30px; margin-left: -2px; }
 .multsum { font-size: 12px; font-weight: 400; color: var(--muted); }
 input.bad { outline: 1px solid var(--neg); }
 .card.preview { opacity: .6; }
@@ -209,6 +210,9 @@ const fmt = w => (w > 0 ? "+" : "") + (+w.toFixed(2));
 // second sticker: this copy's share of the multiplicative synergy (lighter colors); empty if it has none
 const multB = e => Math.abs(e.mult || 0) >= 0.005
   ? `<span class="b m ${cls(e.mult)}" title="Synergy: compounding with the other damage multipliers on the same attacks (${esc(e.mult_why)})">${fmt(e.mult)}</span>` : "";
+// pair sticker: this effect's / curse's equal share of a synergy pair's bonus or penalty (dashed); empty if none
+const pairB = e => Math.abs(e.pair || 0) >= 0.005
+  ? `<span class="b s ${cls(e.pair)}" title="Synergy pair, shared equally by the effects in it: ${esc(e.syn)}">${fmt(e.pair)}</span>` : "";
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 async function load(character) {
@@ -432,9 +436,9 @@ function showResults(builds, preview) {
     ${b.slots.map(s => `<div class="slot ${k === 0 && prevRows && !prevRows.has(s.rows[0]) ? "changed" : ""}">
       <div class="lab"><span class="dot ${s.color}"></span>${s.label}</div>
       <div><div class="rel">${esc(s.name)} <small>${s.rows[0] < 0 ? "guaranteed, not owned yet" : `${esc(s.ref)}${s.rows[0]}${s.rows.length > 1 ? ` (dupes: ${s.rows.slice(1).join(", ")})` : ""}`}</small></div>
-      ${s.effects.map(e => `<div class="eff" data-k="e${e.id}" title="${esc(e.note)}"><span class="b ${cls(e.w)}">${fmt(e.w)}</span>${multB(e)}<span class="n">${esc(e.name)}</span>
+      ${s.effects.map(e => `<div class="eff" data-k="e${e.id}" title="${esc(e.note)}"><span class="b ${cls(e.w)}">${fmt(e.w)}</span>${pairB(e)}${multB(e)}<span class="n">${esc(e.name)}</span>
           ${/^(duplicate|inert|exclusive)/.test(e.note) ? `<span class="note">${esc(e.note)}</span>` : ""}${e.syn ? `<span class="note">${esc(e.syn)}</span>` : ""}</div>
-        ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span>${multB(e.curse)}<span class="n">${esc(e.curse.name)}</span>${e.curse.syn ? `<span class="note">${esc(e.curse.syn)}</span>` : ""}</div>` : ""}`).join("")}
+        ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span>${pairB(e.curse)}${multB(e.curse)}<span class="n">${esc(e.curse.name)}</span>${e.curse.syn ? `<span class="note">${esc(e.curse.syn)}</span>` : ""}</div>` : ""}`).join("")}
       </div></div>`).join("")}
   </div>`).join("");
   if (!preview) prevTop = top;   // the change marker compares exact results

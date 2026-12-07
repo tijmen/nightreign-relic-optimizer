@@ -10,7 +10,7 @@ memory on every change; "Save" writes them back to that character's file (commen
 command-line relic_opt.py sees the same weights.
 """
 import argparse, json, os, re, threading, time, tomllib, webbrowser
-from collections import Counter
+from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -268,18 +268,37 @@ class App:
         mult_total, mult = prefs.mult.value(counts)   # multiplicative synergy per scoring copy
 
         def groups(k):
-            """Active rule groups with member k not yet shown: (weight, note text, synergy text)."""
-            w, note, syn = 0, "", []
+            """Active rule groups (not synergy pairs) with member k not yet shown: (weight, note text)."""
+            w, note = 0, ""
             for g in active:
                 ids, gw, mode = prefs.groups[g]
-                if k in ids and g not in seen:
+                if k in ids and g not in seen and g not in prefs.synergies:
                     seen.add(g)
                     w += gw
+                    note += f" + {g} {'mechanic' if mode == 'any' else 'bonus'} {num(gw)}"
+            return w, note
+
+        # synergy pairs: their own sticker, the pair's points shared equally by every effect / curse of it in the build
+        where = defaultdict(list)   # active pair -> [(slot, effect index, "e" | "c")]
+        for si, (_, t) in enumerate(res["build"]):
+            for ei, (e, _, c, _) in enumerate(t["effects"]):
+                for g in active:
                     if g in prefs.synergies:
-                        syn += [f"synergy {gw:+g} with {rules.label(prefs, o)}" for o in ids - {k}]
-                    else:
-                        note += f" + {g} {'mechanic' if mode == 'any' else 'bonus'} {num(gw)}"
-            return w, note, "; ".join(syn)
+                        ids = prefs.groups[g][0]
+                        if e in ids:
+                            where[g].append((si, ei, "e"))
+                        if c is not None and -c in ids:
+                            where[g].append((si, ei, "c"))
+        pair, pair_why = defaultdict(float), defaultdict(list)
+        for g, spots in where.items():
+            ids, gw, _ = prefs.groups[g]
+            for spot in spots:
+                si, ei, kind = spot
+                e, _, c, _ = res["build"][si][1]["effects"][ei]
+                k = e if kind == "e" else -c
+                pair[spot] += gw / len(spots)
+                others = " + ".join(rules.label(prefs, o) for o in sorted(ids - {k}))
+                pair_why[spot].append(f"synergy {gw:+g} with {others}" + (f", shared by {len(spots)}" if len(spots) > 1 else ""))
 
         for s, t in res["build"]:
             effs = []
@@ -295,14 +314,17 @@ class App:
                     elif w and e in losers:
                         w, note = 0, "exclusive: a better effect of the same group counts instead"
                     seen.add(e)
-                gw, gnote, syn = groups(e)
+                gw, gnote = groups(e)
                 mw = mult.get(e, 0.0) if w or e in prefs.stack else 0.0   # 0 on copies that don't score
+                si, ei = len(slots), len(effs)
                 curse = None
                 if c is not None:
-                    cw, _, csyn = groups(-c)
-                    curse = dict(id=c, name=cn, w=prefs.curse_w(c) + cw, syn=csyn, mult=mult.get(-c, 0.0),
+                    cw, _ = groups(-c)
+                    curse = dict(id=c, name=cn, w=prefs.curse_w(c) + cw, pair=pair[(si, ei, "c")],
+                                 syn="; ".join(pair_why[(si, ei, "c")]), mult=mult.get(-c, 0.0),
                                  mult_why=prefs.mult.why.get(-c, ""))
-                effs.append(dict(id=e, name=name, w=w + gw, note=note + gnote, syn=syn, curse=curse, mult=mw,
+                effs.append(dict(id=e, name=name, w=w + gw, note=note + gnote, pair=pair[(si, ei, "e")],
+                                 syn="; ".join(pair_why[(si, ei, "e")]), curse=curse, mult=mw,
                                  mult_why=prefs.mult.why.get(e, "")))
             slots.append(dict(label=f"{'D' if t['deep'] else 'N'}{s + 1}", color=colors[s], rows=t["rows"], ref=t["ref"],
                               name=t["name"], effects=effs))
