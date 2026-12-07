@@ -141,12 +141,26 @@ def standalone_scores(rel, chars, raws=None):
     return sc
 
 
-def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, main_per_vessel=3, workers=None, raws=None):
+def low_priority():
+    """Pool initializer for background runs: below-normal CPU priority, so solves you're waiting on come first."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            k = ctypes.windll.kernel32
+            k.SetPriorityClass(k.GetCurrentProcess(), 0x4000)   # BELOW_NORMAL_PRIORITY_CLASS
+        else:
+            os.nice(10)
+    except Exception:
+        pass
+
+
+def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, main_per_vessel=3, workers=None, raws=None,
+              background=False):
     """The relics to favorite, and the favorited ones you could unfavorite and sell. `path`: a save (default: yours) or
     an .xlsx export (no favorite flags: none counted). Returns dict(keep=[relic dict + reasons], unfavorite=[same],
     total, favorited, unsellable, sell, mains, keep_score, top, source, has_favorites). `sell` counts sellable relics
     that are neither favorited nor listed; unfavoriting the `unfavorite` list adds those to it. `raws`: {profile: parsed
-    prefs} used instead of those profiles' files (the web UI's unsaved edits)."""
+    prefs} used instead of those profiles' files (the web UI's unsaved edits). background: run at low CPU priority."""
     src = Path(path) if path else s.default_save()
     rel = ro.load_relics(str(src), slot)
     if src.suffix.lower() in (".sl2", ".co2"):
@@ -158,7 +172,7 @@ def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, m
     mains = [c for c in mains if c in chars]
     raws = raws or {}
     jobs = [(c, m, top, main_per_vessel, c in mains, str(src), slot, raws.get(c)) for c in chars for m in ro.MODES]
-    with ProcessPoolExecutor(min(workers or os.cpu_count() or 8, len(jobs))) as ex:
+    with ProcessPoolExecutor(min(workers or os.cpu_count() or 8, len(jobs)), initializer=low_priority if background else None) as ex:
         results = [x for out in ex.map(solve, jobs) for x in out]
 
     need, reasons = defaultdict(int), defaultdict(list)   # head row -> copies needed / why

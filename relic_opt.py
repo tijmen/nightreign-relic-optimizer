@@ -529,32 +529,57 @@ def best_builds(types, prefs, vessels, top, per_vessel, deep=True):
     return results, per
 
 
-_JOB_CACHE = {}   # (prefs, relics, vessel, mode, n) -> builds: an unchanged vessel isn't solved again (Revert, toggles)
+_JOB_CACHE = {}   # (prefs, relics, vessel, mode, n, fast) -> builds: an unchanged vessel isn't solved again
+FAST_SPARE = 2    # fast solves: this many extra builds without synergy, re-ranked with it
 
 
 def _vessel_job(job):
-    """Worker: one vessel's best n builds (score, [(slot, relic type)]) for parsed prefs `raw` over `relics`."""
-    raw, relics, vessel, deep, n = job
+    """Worker: one vessel's best n builds (score, [(slot, relic type)]) for parsed prefs `raw` over `relics`.
+    fast: the best n + FAST_SPARE builds without multiplicative synergy, scored exactly and re-ranked: near-instant
+    and usually right, but a build that only wins through synergy can be missed."""
+    raw, relics, vessel, deep, n, fast = job
     prefs = Prefs(None, relics, raw)
-    return list(itertools.islice(solutions(vessel, relic_types(relics, prefs), prefs, deep), n))
+    types = relic_types(relics, prefs)
+    if not fast:
+        return list(itertools.islice(solutions(vessel, types, prefs, deep), n))
+    prob, solver, slots, x, b, _ = _model(vessel, types, prefs, deep, plain=True)
+    out = []
+    for _ in range(n + FAST_SPARE):
+        if prob.solve(solver) != pulp.LpStatusOptimal:
+            break
+        used = [types[i] for (i, s), v in x.items() if v.value() > .5]
+        out.append((score(used, prefs)[0], arrange(used, slots)))
+        prob += _exclude(b, [i for i in b if b[i].value() > .5])
+    return sorted(out, key=lambda r: -r[0])[:n]
 
 
-def best_builds_parallel(executor, raw, relics, top, per_vessel, deep=True):
+def _job_key(raw, relics, deep, fast):
+    rk = (json.dumps({k: v for k, v in raw.items() if k != "vessels"}, sort_keys=True, default=str),
+          tuple((r["row"], r.get("relic_id"), tuple(e for e, *_ in r["effects"])) for r in relics))
+    return lambda v, n: (rk, json.dumps(v, sort_keys=True), deep, n, fast)
+
+
+def exact_cached(raw, relics, top, per_vessel, deep=True):
+    """Whether best_builds_parallel (exact) would answer from the cache alone."""
+    ck = _job_key(raw, relics, deep, False)
+    return all(ck(v, max(top, per_vessel)) in _JOB_CACHE for v in raw["vessels"])
+
+
+def best_builds_parallel(executor, raw, relics, top, per_vessel, deep=True, fast=False):
     """best_builds with every vessel solved in parallel on `executor` (a process pool): same results. Each vessel
     contributes its best max(top, per_vessel) builds, merged in score order (ties in vessel order); identical relic
-    sets across vessels merge as in best_builds (a vessel left short by that gets more, sequentially)."""
+    sets across vessels merge as in best_builds (a vessel left short by that gets more, sequentially).
+    fast: a quick preview instead (see _vessel_job), not guaranteed best."""
     vessels = raw["vessels"]
     want = max(top, per_vessel)
     ns = [want] * len(vessels)
-    rk = (json.dumps({k: v for k, v in raw.items() if k != "vessels"}, sort_keys=True, default=str),
-          tuple((r["row"], r.get("relic_id"), tuple(e for e, *_ in r["effects"])) for r in relics))
-    key = lambda v, n: (rk, json.dumps(v, sort_keys=True), deep, n)
-    todo = [v for v in vessels if key(v, want) not in _JOB_CACHE]
-    for v, sols in zip(todo, executor.map(_vessel_job, [(raw, relics, v, deep, want) for v in todo])):
-        _JOB_CACHE[key(v, want)] = sols
+    ck = _job_key(raw, relics, deep, fast)
+    todo = [v for v in vessels if ck(v, want) not in _JOB_CACHE]
+    for v, sols in zip(todo, executor.map(_vessel_job, [(raw, relics, v, deep, want, fast) for v in todo])):
+        _JOB_CACHE[ck(v, want)] = sols
     while len(_JOB_CACHE) > 2000:   # oldest first
         del _JOB_CACHE[next(iter(_JOB_CACHE))]
-    lists = [_JOB_CACHE[key(v, want)] for v in vessels]
+    lists = [_JOB_CACHE[ck(v, want)] for v in vessels]
     while True:
         order = sorted(((-sc, vi, k, build) for vi, sols in enumerate(lists) for k, (sc, build) in enumerate(sols)),
                        key=lambda r: r[:3])
@@ -575,7 +600,7 @@ def best_builds_parallel(executor, raw, relics, top, per_vessel, deep=True):
             break
         for vi in short:   # duplicates of earlier vessels' builds used up this vessel's list: fetch more
             ns[vi] += 2
-            lists[vi] = _vessel_job((raw, relics, vessels[vi], deep, ns[vi]))
+            lists[vi] = _vessel_job((raw, relics, vessels[vi], deep, ns[vi], fast))
     return results, per
 
 

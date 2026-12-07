@@ -92,6 +92,8 @@ td.name .ref.rule { color: var(--accent); }
 .b.m { font-weight: 500; background: none; border: 1px solid; min-width: 30px; opacity: .8; margin-left: -2px; }
 .multsum { font-size: 12px; font-weight: 400; color: var(--muted); }
 input.bad { outline: 1px solid var(--neg); }
+.card.preview { opacity: .6; }
+.preview-note { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
 .eff .note { color: var(--muted); font-size: 11px; }
 .eff.curse .n { color: var(--neg); }
 .err { color: var(--neg); white-space: pre-wrap; }
@@ -216,7 +218,7 @@ async function load(character) {
   showExp();
   $("#meta").textContent = `${S.export} (${S.relic_count} relics; ${S.guaranteed} guaranteed not owned yet) · ${S.prefs}` + (S.unknown ? ` · ⚠ ${S.unknown} IDs not in prefs (run --sync)` : "");
   $("#ccp").value = S.curse_count_penalty;
-  fillModel(); render(); renderVessels(); solve();
+  fillModel(); render(); renderVessels(); solve(); prefetchKeep();
 }
 const mapText = m => Object.entries(m || {}).map(([k, v]) => `${k}: ${+(+v).toFixed(3)}`).join(", ");
 function parseMap(text) {   // "Colossal Weapon: 0.4, Greataxe: 0.3" -> {name: share}; null if malformed
@@ -381,26 +383,38 @@ function status(t, err) { const s = $("#status"); s.textContent = t; s.style.col
 
 let solving = null;
 async function solve() {
+  // two steps: a quick preview (ranked without synergy, re-scored with it), then the exact ranking replaces it
   const my = ++seq, who = S.character; status("Solving…");
   if (solving) solving.abort();   // a newer edit supersedes the solve in flight
   const ctl = solving = new AbortController(), body = payload();
-  let r;
-  for (let attempt = 0; ; attempt++) {   // one retry: a dropped connection is transient, solving is idempotent
-    try { r = await (await post("/api/solve", body, ctl.signal)).json(); break; }
-    catch (e) { if (ctl.signal.aborted) return; if (attempt) { r = { error: String(e) }; break; } }
+  const ask = async b => {
+    for (let attempt = 0; ; attempt++) {   // one retry: a dropped connection is transient, solving is idempotent
+      try { return await (await post("/api/solve", b, ctl.signal)).json(); }
+      catch (e) { if (ctl.signal.aborted) return null; if (attempt) return { error: String(e) }; }
+    }
+  };
+  const current = r => r && my === seq && who === S.character;   // not superseded by a newer edit or character switch
+  const fail = r => { status("Error", true); $("#results").innerHTML = `<div class="err">${esc(r.error)}</div>`; };
+  let r = await ask({ ...body, fast: true });
+  if (!current(r)) return;
+  if (r.error) return fail(r);
+  if (!r.exact) {
+    status("Refining with synergy…");
+    showResults(r.builds, true);
+    r = await ask(body);
+    if (!current(r)) return;
+    if (r.error) return fail(r);
   }
-  if (my !== seq || who !== S.character) return;   // a newer edit (or character switch) superseded this solve
-  if (r.error) { status("Error", true); $("#results").innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
   status(`Solved in ${(r.ms / 1000).toFixed(1)} s`);
   showResults(r.builds);
 }
 
-function showResults(builds) {
+function showResults(builds, preview) {
   if (!builds.length) { $("#results").innerHTML = `<div class="empty">No builds (all vessels off?)</div>`; return; }
   const top = builds[0], topRows = new Set(top.slots.map(s => s.rows[0]));
   const delta = prevTop ? top.score - prevTop.score : 0;
   const prevRows = prevTop ? new Set(prevTop.slots.map(s => s.rows[0])) : null;
-  $("#results").innerHTML = builds.map((b, k) => `<div class="card">
+  $("#results").innerHTML = (preview ? `<div class="preview-note">Preview: ranked without synergy. Exact ranking in a few seconds…</div>` : "") + builds.map((b, k) => `<div class="card${preview ? " preview" : ""}">
     <h2><span>#${k + 1}</span><span class="score">${b.score.toFixed(1)}</span>${Math.abs(b.mult) >= 0.005 ? `<span class="multsum" title="Of which multiplicative synergy (the lighter stickers)">incl. synergy ${fmt(b.mult)}</span>` : ""}
       ${k === 0 && prevTop && Math.abs(delta) > 1e-9 ? `<span class="b ${cls(delta)}">${fmt(delta)}</span>` : ""}
       <span>${esc(b.vessel)}</span>${dots(b.normal, b.deep)}
@@ -413,7 +427,7 @@ function showResults(builds) {
         ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span>${multB(e.curse)}<span class="n">${esc(e.curse.name)}</span>${e.curse.syn ? `<span class="note">${esc(e.curse.syn)}</span>` : ""}</div>` : ""}`).join("")}
       </div></div>`).join("")}
   </div>`).join("");
-  prevTop = top;
+  if (!preview) prevTop = top;   // the change marker compares exact results
 }
 
 // click an effect in a result -> jump to its weight in the table
@@ -454,10 +468,14 @@ $("#mains").addEventListener("change", e => {
   const c = e.target.dataset.c;
   mains = e.target.checked ? [...mains, c] : mains.filter(x => x !== c);
   if (!mains.length) mains = [c];   // keep at least one main
-  store.set("mains", JSON.stringify(mains)); renderMains();
+  store.set("mains", JSON.stringify(mains)); renderMains(); prefetchKeep();
   clearTimeout(keepTimer); keepTimer = setTimeout(keepRun, 400);
 });
 $("#keep-run").addEventListener("click", keepRun);
+function prefetchKeep() {   // the server works out Keep & sell for these mains in the background, ready when you open the tab
+  if (!mains) renderMains();
+  post("/api/prefetch", { mains }).catch(() => {});
+}
 async function keepRun() {
   const my = ++keepSeq, edits = keepEdits(); keepLoaded = JSON.stringify(edits);
   $("#keep-status").textContent = "Working out every profile's builds…";
@@ -466,7 +484,7 @@ async function keepRun() {
   catch (e) { r = { error: String(e) }; }
   if (my !== keepSeq) return;   // mains changed meanwhile
   if (r.error) { lastKeep = null; $("#keep-status").textContent = "Error"; $("#keep-body").innerHTML = `<div class="err" style="padding:12px">${esc(r.error)}</div>`; return; }
-  $("#keep-status").textContent = `${r.source}${r.edited ? ` + unsaved ${r.edited} edits` : ""} · ${(r.ms / 1000).toFixed(1)} s`;
+  $("#keep-status").textContent = `${r.source}${r.edited ? ` + unsaved ${r.edited} edits` : ""} · ${r.background ? `worked out in the background (${(r.ms / 1000).toFixed(0)} s)` : `${(r.ms / 1000).toFixed(1)} s`}`;
   lastKeep = r; renderKeep();
 }
 function renderKeep() {

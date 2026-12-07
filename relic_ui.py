@@ -115,8 +115,16 @@ class App:
             raise SystemExit(f"no prefs files in {ro.PREFS_DIR}")
         self.lock = threading.Lock()
         self.pool_ex = ProcessPoolExecutor(min(16, os.cpu_count() or 4))   # vessels solved in parallel (warm workers)
+        self.fast_ex = ProcessPoolExecutor(min(12, os.cpu_count() or 4))   # previews, not stuck behind an exact solve
+        for ex, n in ((self.pool_ex, min(16, os.cpu_count() or 4)), (self.fast_ex, min(12, os.cpu_count() or 4))):
+            for _ in range(n):
+                ex.submit(int)   # start the workers now, not on the first solve
         self.keep_lock, self.keep_cache = threading.Lock(), {}
+        self.mains = ("Raider",) if "Raider" in self.characters else (self.characters[0],)
+        self.bg, self.last_used = threading.Event(), time.time()
         self.reload()
+        threading.Thread(target=self.keep_loop, daemon=True).start()
+        self.prefetch()
 
     def reload(self):
         """(Re-)read the relics; for a save this picks up whatever the game wrote since."""
@@ -131,6 +139,8 @@ class App:
                     inv[(True, c, r["deep"])] += 1
         self.inv = inv
         self.loaded_mtime = self.source.stat().st_mtime
+        if hasattr(self, "bg"):
+            self.prefetch()   # new relics: redo Keep & sell in the background
 
     def path(self, character):
         if character not in self.characters:
@@ -171,20 +181,47 @@ class App:
                     curse_count_penalty=raw.get("curse_count_penalty", 0), synergies=synergies,
                     unknown=len(prefs.unknown_effects) + len(prefs.unknown_curses))
 
-    def keep(self, mains, st=None):
+    def prefetch(self, mains=None):
+        """Work out Keep & sell for `mains` (default: the last ones asked for) in the background, so it's ready."""
+        if mains:
+            self.mains = tuple(c for c in self.characters if c in mains) or self.mains
+        self.bg.set()
+
+    def keep_loop(self):
+        """Background thread: recompute Keep & sell (low CPU priority, a quarter of the cores) whenever prefetch()
+        asks, and every 30 s while the page is in use (new relics while you play); a no-op if nothing changed."""
+        while True:
+            if not self.bg.wait(30) and time.time() - self.last_used > 600:
+                continue
+            time.sleep(1)   # let a burst of triggers settle
+            self.bg.clear()
+            try:
+                self.keep(self.mains, background=True)
+            except Exception as ex:
+                print(f"background Keep & sell failed: {type(ex).__name__}: {ex}")
+
+    def keep(self, mains, st=None, background=False):
         """favorites.recommend for these mains, with `st` (the Builds tab's unsaved edits of one profile, if any) in
         place of that profile's file. Cached until the save, a prefs file or the edits change."""
         mains = tuple(c for c in self.characters if c in mains)
+        if not background and not st:
+            self.mains = mains or self.mains
         raws = {st["character"]: self.edited(st)} if st else {}
-        stamp = (self.source.stat().st_mtime, tuple(p.stat().st_mtime for p in self.profiles.values()),
-                 json.dumps(raws, sort_keys=True))
+        # the game rewrites its save every few seconds: key on what's in it (relics, favorite flags), not its time
+        rel = ro.load_relics(self.export, self.slot)
+        fav = favorites.favorites(self.source, self.slot)[0] if self.source.suffix.lower() in (".sl2", ".co2") else set()
+        stamp = (hash((tuple((r["row"], r.get("relic_id"), r["color"], r["deep"], tuple(r["effects"])) for r in rel),
+                       frozenset(fav))),
+                 tuple(p.stat().st_mtime for p in self.profiles.values()), json.dumps(raws, sort_keys=True))
         with self.keep_lock:   # one at a time: each run already uses all cores
             hit = self.keep_cache.get(mains)
             if hit and hit[0] == stamp:
                 return hit[1]
             t0 = time.perf_counter()
-            r = favorites.recommend(self.export, self.slot, mains, raws=raws)
+            r = favorites.recommend(self.export, self.slot, mains, raws=raws, background=background,
+                                    workers=max(2, (os.cpu_count() or 8) // 4) if background else None)
             r["ms"] = round((time.perf_counter() - t0) * 1000)
+            r["background"] = background
             r["edited"] = st["character"] if st else None
             self.keep_cache[mains] = (stamp, r)
             return r
@@ -204,19 +241,21 @@ class App:
         return raw
 
     def solve(self, st):
+        """Best builds for the page's state. st["fast"]: a quick preview without the exact synergy ranking (unless
+        the exact answer is cached); the reply's `exact` says which it is."""
         raw = self.edited(st)
         deep = st.get("expedition", "don") == "don"
         t0 = time.perf_counter()
-        with self.lock:
+        with self.lock:   # relics can be re-read meanwhile
             pool = self.pool if st.get("guaranteed", True) else self.relics
-            prefs = ro.Prefs(None, pool, raw)   # for describe(); the workers build their own
-            n = st.get("n", 3)
-            if st.get("mode") == "per_vessel":
-                _, per = ro.best_builds_parallel(self.pool_ex, raw, pool, 0, 1, deep)
-                res = sorted((p[0] for p in per.values() if p), key=lambda r: -r["score"])[:n]
-            else:
-                res, _ = ro.best_builds_parallel(self.pool_ex, raw, pool, n, 0, deep)
-        return dict(builds=[self.describe(r, prefs, raw["vessels"], deep) for r in res],
+        prefs = ro.Prefs(None, pool, raw)   # for describe(); the workers build their own
+        n = st.get("n", 3)
+        top, per_vessel = (0, 1) if st.get("mode") == "per_vessel" else (n, 0)
+        fast = bool(st.get("fast")) and not ro.exact_cached(raw, pool, top, per_vessel, deep)
+        res, per = ro.best_builds_parallel(self.fast_ex if fast else self.pool_ex, raw, pool, top, per_vessel, deep, fast)
+        if per_vessel:
+            res = sorted((p[0] for p in per.values() if p), key=lambda r: -r["score"])[:n]
+        return dict(builds=[self.describe(r, prefs, raw["vessels"], deep) for r in res], exact=not fast,
                     ms=round((time.perf_counter() - t0) * 1000))
 
     def describe(self, res, prefs, vessels, deep=True):
@@ -301,6 +340,7 @@ def make_handler(app):
 
         def do_POST(self):
             st = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            app.last_used = time.time()
             try:
                 if self.path == "/api/solve":
                     self.send(app.solve(st))
@@ -309,6 +349,10 @@ def make_handler(app):
                 elif self.path == "/api/save":
                     with app.lock:
                         save(app.path(st["character"]), st)
+                    app.prefetch()   # the saved prefs change Keep & sell
+                    self.send(dict(ok=True))
+                elif self.path == "/api/prefetch":   # {mains}: the page's mains, to have Keep & sell ready
+                    app.prefetch(st.get("mains"))
                     self.send(dict(ok=True))
                 else:
                     self.send(b"not found", "text/plain", 404)

@@ -96,8 +96,13 @@ next to a buff) and included in the score.
   physical): Physical Attack Up +4 = 12 applies 12% to ~80% of a Raider's damage.
 
 The ranking is exact with synergy: the solver bounds synergy from above (chords over the convex product, in the
-MILP) and re-scores every build it finds exactly, holding each until no unseen build can beat it. That costs time:
-vessels are solved in parallel in the web UI (about 1-7 s a solve), and Keep & sell takes ~45 s for all profiles.
+MILP) and re-scores every build it finds exactly, holding each until no unseen build can beat it. That costs time
+(vessels are solved in parallel, about 3-7 s), so the Builds tab first shows a preview in under a second: the best
+builds without synergy, re-scored with it (dimmed, "Preview"), replaced by the exact ranking when it's done. Results
+are cached, so Revert or switching a setting back is instant. Keep & sell (~45 s for all profiles) is worked out in the
+background, at low priority on a quarter of the cores, when the server starts, after a save, when your mains change and,
+while the page is in use, whenever the relics or favorite flags in your save change; opening the tab usually finds it
+ready.
 
 ## Synergies (`SYNERGY_DEFAULTS` in `rules.py`, `[synergies]` in each prefs file)
 Pairs of effects/curses worth extra points when both are in the build, on top of each one's own weight. A pair counts
