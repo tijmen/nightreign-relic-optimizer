@@ -9,8 +9,9 @@ Pick a nightfarer (prefs/<character>.toml) and Deep of Night or normal expeditio
 memory on every change; "Save" writes them back to that character's file (comments and layout kept), so the
 command-line relic_opt.py sees the same weights.
 """
-import argparse, json, re, threading, time, tomllib, webbrowser
+import argparse, json, os, re, threading, time, tomllib, webbrowser
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -48,18 +49,19 @@ def parse_lines(text):
 
 def toml_value(v):
     if isinstance(v, dict):
-        return "{ " + ", ".join(f"{k} = {toml_value(x)}" for k, x in v.items()) + " }"
+        key = lambda k: k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else json.dumps(k)
+        return "{ " + ", ".join(f"{key(k)} = {toml_value(x)}" for k, x in v.items()) + " }" if v else "{}"
     if isinstance(v, bool):
         return "true" if v else "false"
     return json.dumps(v) if isinstance(v, str) else num(float(v))
 
 
 def save(path, st):
-    """Write weights/kinds/damage model/globals/vessel toggles back into a prefs file, keeping everything else."""
+    """Write weights/kinds/synergy model/globals/vessel toggles back into a prefs file, keeping everything else."""
     lines = Path(path).read_text(encoding="utf-8").splitlines()
     want = {(e["kind"] == "curse", e["id"]): e for e in st["entries"]}
     vessels_on = {v["name"]: v["on"] for v in st["vessels"]}
-    model = st.get("damage_model", {})
+    model = st.get("synergy", {})
     out, moved, table = [], [], None
     syn = {k: float(w) for k, w in st.get("synergies", {}).items()}   # written if changed or already in the file
     file_syn = tomllib.loads(Path(path).read_text(encoding="utf-8")).get("synergies", {})
@@ -67,7 +69,7 @@ def save(path, st):
     for line in lines:
         if m := TABLE.match(line):
             table = m.group(1)
-        elif table == "damage_model" and (m := re.match(r"^(\w+)(\s*=\s*)(.*?)(\s+#.*)?$", line)) and m.group(1) in model:
+        elif table == "synergy" and (m := re.match(r"^(\w+)(\s*=\s*)(.*?)(\s+#.*)?$", line)) and m.group(1) in model:
             line = m.group(1) + m.group(2) + toml_value(model[m.group(1)]) + (m.group(4) or "")
         elif (m := LINE.match(line)) and table in KIND:
             e = want.get((table == "curses", int(m.group(1))))
@@ -112,8 +114,17 @@ class App:
         if not self.characters:
             raise SystemExit(f"no prefs files in {ro.PREFS_DIR}")
         self.lock = threading.Lock()
+        self.pool_ex = ProcessPoolExecutor(min(16, os.cpu_count() or 4))   # vessels solved in parallel (warm workers)
+        self.fast_ex = ProcessPoolExecutor(min(12, os.cpu_count() or 4))   # previews, not stuck behind an exact solve
+        for ex, n in ((self.pool_ex, min(16, os.cpu_count() or 4)), (self.fast_ex, min(12, os.cpu_count() or 4))):
+            for _ in range(n):
+                ex.submit(int)   # start the workers now, not on the first solve
         self.keep_lock, self.keep_cache = threading.Lock(), {}
+        self.mains = ("Raider",) if "Raider" in self.characters else (self.characters[0],)
+        self.bg, self.last_used = threading.Event(), time.time()
         self.reload()
+        threading.Thread(target=self.keep_loop, daemon=True).start()
+        self.prefetch()
 
     def reload(self):
         """(Re-)read the relics; for a save this picks up whatever the game wrote since."""
@@ -128,6 +139,8 @@ class App:
                     inv[(True, c, r["deep"])] += 1
         self.inv = inv
         self.loaded_mtime = self.source.stat().st_mtime
+        if hasattr(self, "bg"):
+            self.prefetch()   # new relics: redo Keep & sell in the background
 
     def path(self, character):
         if character not in self.characters:
@@ -150,11 +163,6 @@ class App:
             e["n"], e["d"] = self.inv[(c, e["id"], False)], self.inv[(c, e["id"], True)]
         prefs = ro.Prefs(None, self.pool, raw)
         ref = ro.load_ref()
-        for (k, i), (w, why) in sorted(prefs.derived.items()):   # read-only rows computed by rules.py
-            c = k == "c"
-            entries.append(dict(kind="curse" if c else "stack" if i in prefs.stack else "once", cat="Derived from game rules",
-                                id=i, w=w, name=(prefs.curse_names if c else prefs.names).get(i, str(i)), derived=True,
-                                why=why, n=self.inv[(c, i, False)], d=self.inv[(c, i, True)]))
         for e in entries:   # reference-sheet row for the table, plus its stacking verdict and any game rule
             e["rule"] = prefs.rule_notes.get(-e["id"] if e["kind"] == "curse" else e["id"])
             r = ref["curses" if e["kind"] == "curse" else "effects"].get(str(e["id"]))
@@ -162,42 +170,70 @@ class App:
                                   stack=r["stack"], notes=r["notes"])
             e["ref_kind"] = None if e["kind"] == "curse" else ro.ref_kind(e["id"], ref)
         game = json.loads(rules.GAME_DATA.read_text(encoding="utf-8"))
+        classes = sorted({w["cls"] for w in game["weapons"].values()})
         sw = {**rules.SYNERGY_DEFAULTS, **raw.get("synergies", {})}
         pairs = {k: sorted(g[len("synergy: "):] for g, r in prefs.synergy_rule.items() if r == k) for k in sw}
         synergies = [dict(key=k, w=float(sw[k]), default=float(d), desc=rules.SYNERGY_DESC[k], pairs=pairs[k],
                           min=0 if k in rules.SYNERGY_EXCLUSIVE else None) for k, d in rules.SYNERGY_DEFAULTS.items()]
         return dict(export=self.source.name, relic_count=len(self.relics), guaranteed=len(self.pool) - len(self.relics), prefs=f"prefs/{path.name}", character=character,
                     characters=self.characters, mode=prefs.mode, entries=entries, vessels=vessels,
-                    damage_model=prefs.model.cfg, weapons=sorted(game["weapons"]),
+                    synergy=prefs.mult.cfg, classes=classes,
                     curse_count_penalty=raw.get("curse_count_penalty", 0), synergies=synergies,
                     unknown=len(prefs.unknown_effects) + len(prefs.unknown_curses))
 
-    def keep(self, mains, st=None):
+    def prefetch(self, mains=None):
+        """Work out Keep & sell for `mains` (default: the last ones asked for) in the background, so it's ready."""
+        if mains:
+            self.mains = tuple(c for c in self.characters if c in mains) or self.mains
+        self.bg.set()
+
+    def keep_loop(self):
+        """Background thread: recompute Keep & sell (low CPU priority, a quarter of the cores) whenever prefetch()
+        asks, and every 30 s while the page is in use (new relics while you play); a no-op if nothing changed."""
+        while True:
+            if not self.bg.wait(30) and time.time() - self.last_used > 600:
+                continue
+            time.sleep(1)   # let a burst of triggers settle
+            self.bg.clear()
+            try:
+                self.keep(self.mains, background=True)
+            except Exception as ex:
+                print(f"background Keep & sell failed: {type(ex).__name__}: {ex}")
+
+    def keep(self, mains, st=None, background=False):
         """favorites.recommend for these mains, with `st` (the Builds tab's unsaved edits of one profile, if any) in
         place of that profile's file. Cached until the save, a prefs file or the edits change."""
         mains = tuple(c for c in self.characters if c in mains)
+        if not background and not st:
+            self.mains = mains or self.mains
         raws = {st["character"]: self.edited(st)} if st else {}
-        stamp = (self.source.stat().st_mtime, tuple(p.stat().st_mtime for p in self.profiles.values()),
-                 json.dumps(raws, sort_keys=True))
+        # the game rewrites its save every few seconds: key on what's in it (relics, favorite flags), not its time
+        rel = ro.load_relics(self.export, self.slot)
+        fav = favorites.favorites(self.source, self.slot)[0] if self.source.suffix.lower() in (".sl2", ".co2") else set()
+        stamp = (hash((tuple((r["row"], r.get("relic_id"), r["color"], r["deep"], tuple(r["effects"])) for r in rel),
+                       frozenset(fav))),
+                 tuple(p.stat().st_mtime for p in self.profiles.values()), json.dumps(raws, sort_keys=True))
         with self.keep_lock:   # one at a time: each run already uses all cores
             hit = self.keep_cache.get(mains)
             if hit and hit[0] == stamp:
                 return hit[1]
             t0 = time.perf_counter()
-            r = favorites.recommend(self.export, self.slot, mains, raws=raws)
+            r = favorites.recommend(self.export, self.slot, mains, raws=raws, background=background,
+                                    workers=max(2, (os.cpu_count() or 8) // 4) if background else None)
             r["ms"] = round((time.perf_counter() - t0) * 1000)
+            r["background"] = background
             r["edited"] = st["character"] if st else None
             self.keep_cache[mains] = (stamp, r)
             return r
 
     def edited(self, st):
-        """A profile's prefs file, parsed, with the page's edits (weights, stacking, damage model, vessels) applied."""
+        """A profile's prefs file, parsed, with the page's edits (weights, stacking, synergy model, vessels) applied."""
         raw = tomllib.loads(self.path(st["character"]).read_text(encoding="utf-8"))
-        user = [e for e in st["entries"] if not e.get("derived")]
+        user = st["entries"]
         raw["stacking"] = {str(e["id"]): e["w"] for e in user if e["kind"] == "stack"}
         raw["once"] = {str(e["id"]): e["w"] for e in user if e["kind"] == "once"}
         raw["curses"] = {str(e["id"]): e["w"] for e in user if e["kind"] == "curse"}
-        raw["damage_model"] = st["damage_model"]
+        raw["synergy"] = st["synergy"]
         raw["curse_count_penalty"] = st["curse_count_penalty"]
         raw["vessels"] = [v for v in st["vessels"] if v["on"]]
         if "synergies" in st:
@@ -205,21 +241,21 @@ class App:
         return raw
 
     def solve(self, st):
+        """Best builds for the page's state. st["fast"]: a quick preview without the exact synergy ranking (unless
+        the exact answer is cached); the reply's `exact` says which it is."""
         raw = self.edited(st)
         deep = st.get("expedition", "don") == "don"
         t0 = time.perf_counter()
-        with self.lock:
+        with self.lock:   # relics can be re-read meanwhile
             pool = self.pool if st.get("guaranteed", True) else self.relics
-            prefs = ro.Prefs(None, pool, raw)
-            types = ro.relic_types(pool, prefs)
-            n = st.get("n", 3)
-            if st.get("mode") == "per_vessel":
-                _, per = ro.best_builds(types, prefs, raw["vessels"], 0, 1, deep)
-                res = sorted((p[0] for p in per.values() if p), key=lambda r: -r["score"])[:n]
-            else:
-                res, _ = ro.best_builds(types, prefs, raw["vessels"], n, 0, deep)
-        derived = {f"{k}{i}": dict(w=w, why=why) for (k, i), (w, why) in prefs.derived.items()}
-        return dict(builds=[self.describe(r, prefs, raw["vessels"], deep) for r in res], derived=derived,
+        prefs = ro.Prefs(None, pool, raw)   # for describe(); the workers build their own
+        n = st.get("n", 3)
+        top, per_vessel = (0, 1) if st.get("mode") == "per_vessel" else (n, 0)
+        fast = bool(st.get("fast")) and not ro.exact_cached(raw, pool, top, per_vessel, deep)
+        res, per = ro.best_builds_parallel(self.fast_ex if fast else self.pool_ex, raw, pool, top, per_vessel, deep, fast)
+        if per_vessel:
+            res = sorted((p[0] for p in per.values() if p), key=lambda r: -r["score"])[:n]
+        return dict(builds=[self.describe(r, prefs, raw["vessels"], deep) for r in res], exact=not fast,
                     ms=round((time.perf_counter() - t0) * 1000))
 
     def describe(self, res, prefs, vessels, deep=True):
@@ -228,6 +264,8 @@ class App:
         seen, slots = set(), []
         present = {k for _, t in res["build"] for k in t["keys"]}
         losers, active = ro.active_rules(present, prefs)
+        counts = ro.mult_counts([t for _, t in res["build"]], prefs, losers)
+        mult_total, mult = prefs.mult.value(counts)   # multiplicative synergy per scoring copy
 
         def groups(k):
             """Active rule groups with member k not yet shown: (weight, note text, synergy text)."""
@@ -258,14 +296,17 @@ class App:
                         w, note = 0, "exclusive: a better effect of the same group counts instead"
                     seen.add(e)
                 gw, gnote, syn = groups(e)
+                mw = mult.get(e, 0.0) if w or e in prefs.stack else 0.0   # 0 on copies that don't score
                 curse = None
                 if c is not None:
                     cw, _, csyn = groups(-c)
-                    curse = dict(id=c, name=cn, w=prefs.curse_w(c) + cw, syn=csyn)
-                effs.append(dict(id=e, name=name, w=w + gw, note=note + gnote, syn=syn, curse=curse))
+                    curse = dict(id=c, name=cn, w=prefs.curse_w(c) + cw, syn=csyn, mult=mult.get(-c, 0.0),
+                                 mult_why=prefs.mult.why.get(-c, ""))
+                effs.append(dict(id=e, name=name, w=w + gw, note=note + gnote, syn=syn, curse=curse, mult=mw,
+                                 mult_why=prefs.mult.why.get(e, "")))
             slots.append(dict(label=f"{'D' if t['deep'] else 'N'}{s + 1}", color=colors[s], rows=t["rows"], ref=t["ref"],
                               name=t["name"], effects=effs))
-        return dict(score=round(res["score"], 2), vessel=res["vessel"], normal=v["normal"], deep=v["deep"] if deep else "",
+        return dict(score=round(res["score"], 2), mult=round(mult_total, 2), vessel=res["vessel"], normal=v["normal"], deep=v["deep"] if deep else "",
                     also=res["also"], slots=slots)
 
 
@@ -299,6 +340,7 @@ def make_handler(app):
 
         def do_POST(self):
             st = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            app.last_used = time.time()
             try:
                 if self.path == "/api/solve":
                     self.send(app.solve(st))
@@ -307,6 +349,10 @@ def make_handler(app):
                 elif self.path == "/api/save":
                     with app.lock:
                         save(app.path(st["character"]), st)
+                    app.prefetch()   # the saved prefs change Keep & sell
+                    self.send(dict(ok=True))
+                elif self.path == "/api/prefetch":   # {mains}: the page's mains, to have Keep & sell ready
+                    app.prefetch(st.get("mains"))
                     self.send(dict(ok=True))
                 else:
                     self.send(b"not found", "text/plain", 404)

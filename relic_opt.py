@@ -11,12 +11,13 @@ Options: --character PROFILE (default: all; e.g. Raider, "Raider (Mage)"), --mod
 Modes: "don" (Deep of Night) fills 3 normal + 3 deep slots; "normal" fills only the 3 normal slots, never deep relics.
 
 Model: each relic scores the sum of its effect weights ([stacking]: per copy; [once]: once per build, no
-matter how many copies) + its curse weights + curse_count_penalty per curse. Game rules (rules.py) add derived
-weights (damage effects, Strength, rally tiers) and synergy pairs, merge alias IDs and enforce effects that don't
-stack with each other. Solved exactly as an integer program (HiGHS), per vessel; next-best builds are found by excluding each
-previous relic set.
+matter how many copies) + its curse weights + curse_count_penalty per curse. Game rules (rules.py) combine rally tiers,
+add synergy pairs and the multiplicative synergy of damage multipliers on the same attacks, merge alias IDs and
+enforce effects that don't stack with each other. Solved exactly as an integer program (HiGHS), per vessel, with
+multiplicative synergy bounded by chords and every build re-scored exactly; next-best builds are found by excluding
+each previous relic set.
 """
-import argparse, heapq, itertools, json, re, sys, time, tomllib
+import argparse, heapq, itertools, json, math, re, sys, time, tomllib
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -209,8 +210,21 @@ def relic_types(relics, prefs):
     return out
 
 
+def mult_counts(build, prefs, losers=frozenset()):
+    """Copies of each damage multiplier (rules.MultSynergy member) that score in a build of relic types."""
+    counts, members = Counter(), prefs.mult.members
+    for t in build:
+        for e, n, c, cn in t["effects"]:
+            if e in members and e not in losers and (e in prefs.stack or prefs.once.get(e, 0)):
+                counts[e] = counts[e] + 1 if e in prefs.stack else 1
+            if c is not None and -c in members:
+                counts[-c] += 1
+    return counts
+
+
 def score(build, prefs):
-    """Authoritative score of a list of relic types, with a per-effect breakdown."""
+    """Authoritative score of a list of relic types, with a per-effect breakdown (multiplicative synergy under
+    "~ name")."""
     parts = Counter()
     present = set()
     for t in build:
@@ -226,6 +240,9 @@ def score(build, prefs):
             parts[prefs.names[e]] += prefs.once[e]
     for g in active:
         parts[g if g in prefs.synergies else f"{g} (group)"] += prefs.groups[g][1]
+    counts = mult_counts(build, prefs, losers)
+    for k, v in prefs.mult.value(counts)[1].items():
+        parts["~ " + rules.label(prefs, k)] += v * counts[k]
     return sum(parts.values()), parts
 
 
@@ -266,8 +283,44 @@ def arrange(used, slots):
     return sorted(zip(best[1], used), key=lambda st: st[0])
 
 
+def vessel_bound(vessel, types, prefs, deep=True):
+    """Cheap upper bound on a vessel's best score: its best score without multiplicative synergy (a plain MILP) plus
+    the most synergy any of its builds could add."""
+    return _model(vessel, types, prefs, deep, bound_only=True)
+
+
 def solutions(vessel, types, prefs, deep=True):
-    """Yield (score, build) for one vessel, best first."""
+    """Yield (score, build) for one vessel, best first, by exact score (multiplicative synergy included).
+
+    The MILP objective is exact except for multiplicative synergy, where it is an upper bound (chords over a convex
+    curve, mult_bound). Solutions come out in bound order; each is scored exactly and held until no later solution can
+    beat it (its exact score >= the current bound), so builds are yielded in exact-score order."""
+    prob, solver, slots, x, b, _ = _model(vessel, types, prefs, deep)
+    held, tick = [], itertools.count()
+    while True:
+        if prob.solve(solver) != pulp.LpStatusOptimal:
+            break
+        bound = pulp.value(prob.objective)
+        while held and -held[0][0] >= bound - 1e-7:
+            sc, _, build = heapq.heappop(held)
+            yield -sc, build
+        chosen = [i for i in b if b[i].value() > .5]
+        used = [types[i] for (i, s), v in x.items() if v.value() > .5]
+        heapq.heappush(held, (-score(used, prefs)[0], next(tick), arrange(used, slots)))
+        prob += _exclude(b, chosen)   # exactly this set of relic types next time
+    while held:
+        sc, _, build = heapq.heappop(held)
+        yield -sc, build
+
+
+def _exclude(b, chosen):
+    """Constraint excluding exactly this set of relic types."""
+    return pulp.lpSum(b[i] for i in chosen) - pulp.lpSum(b[i] for i in b if i not in chosen) <= len(chosen) - 1
+
+
+def _model(vessel, types, prefs, deep, bound_only=False, plain=False):
+    """The vessel's MILP: (problem, solver, slots, placement vars x, type-used vars b, objective expression); plain:
+    without multiplicative synergy; bound_only: the vessel_bound value instead."""
     slots = slots_of(vessel, deep)
     prob = pulp.LpProblem("relics", pulp.LpMaximize)
     x = {}
@@ -334,32 +387,133 @@ def solutions(vessel, types, prefs, deep=True):
                 for v in vs:
                     prob += v <= d
             prob += pulp.lpSum(ds) <= 1
-    prob += pulp.lpSum(obj)
-
     solver = pulp.HiGHS(msg=False, gapRel=0)   # exactly optimal, so equal scores really are ties (favorites.solve)
-    while True:
+    if bound_only:
+        prob += pulp.lpSum(obj)
         if prob.solve(solver) != pulp.LpStatusOptimal:
-            return
-        chosen = [i for i in b if b[i].value() > .5]
-        used = [types[i] for (i, s), v in x.items() if v.value() > .5]
-        yield pulp.value(prob.objective), arrange(used, slots)
-        # exclude exactly this set of relic types next time
-        prob += pulp.lpSum(b[i] for i in chosen) - pulp.lpSum(b[i] for i in b if i not in chosen) <= len(chosen) - 1
+            return 0.0
+        best = pulp.value(prob.objective)
+        return max(best, 0.0) + mult_bound(prob, prefs, types, by_t, u, yv, len(slots), ranges_only=True)
+    if not plain:
+        obj += mult_bound(prob, prefs, types, by_t, u, yv, len(slots))
+    expr = pulp.lpSum(obj)
+    prob += expr
+    return [prob, solver, slots, x, b, expr]
+
+
+SEG = 0.2         # chord width (in ln of a part's damage multiplier) bounding multiplicative synergy
+FINE = 0.03       # ... near the best build without synergy
+SLACK_PTS = 0.5   # a group whose synergy can't exceed this many points gets one chord (no binaries)
+
+
+def mult_bound(prob, prefs, types, by_t, u, yv, nslots, ranges_only=False, base=None, solver=None):
+    """Objective terms bounding multiplicative synergy from above, exact at chord breakpoints.
+
+    For a group of parts with share s, synergy = K s (exp(L) - 1 - sum n_i x_i) with L = sum n_i ln(1 + x_i) linear in
+    the copy counts n_i. exp is convex, so its chords over [Lmin, Lmax] lie above it; maximizing a convex piecewise
+    function needs binaries (segment k may fill only once k-1 is full). Breakpoints are dense (FINE apart) around L of
+    the best build without synergy (the `base` objective), where the best builds with synergy are found, and SEG
+    apart elsewhere: the bound is valid everywhere and nearly exact where it matters."""
+    mult = prefs.mult
+    upper = 0.0
+    if not mult.groups:
+        return upper if ranges_only else []
+    n, nmax = {}, {}
+    for k, (x, _) in mult.members.items():
+        if k > 0 and k not in prefs.stack:      # once: counts at most 1, via its presence indicator
+            if ("e", k) in yv:
+                n[k], nmax[k] = yv[("e", k)], 1
+            continue
+        terms, cap = [], 0
+        for i in by_t:
+            c = sum(1 for e, _, cu, _ in types[i]["effects"] if (e == k if k > 0 else cu == -k))
+            if c:
+                terms.append(c * u[i])
+                cap += c * min(len(types[i]["rows"]), len(by_t[i]))
+        if terms:
+            n[k], nmax[k] = pulp.lpSum(terms), min(cap, nslots)   # an effect appears at most once per relic
+    out, focus = [], {}
+    if base is not None and n:
+        prob.setObjective(pulp.lpSum(base))
+        if prob.solve(solver) == pulp.LpStatusOptimal:
+            focus = {k: pulp.value(v) or 0.0 for k, v in n.items()}
+        prob.objective = None
+    for gi, (share, ms) in enumerate(mult.groups):
+        ms = [k for k in ms if k in n]
+        if len(ms) < 2 and not (ms and nmax[ms[0]] > 1):
+            continue
+        K = mult.k * share
+        lnm = {k: math.log1p(mult.members[k][0]) for k in ms}
+        def extreme(sign):   # largest |L| reachable, counting copies only: at most 3 effects per relic
+            room, tot = 3 * nslots, 0.0
+            for k in sorted((k for k in ms if lnm[k] * sign > 0), key=lambda k: -abs(lnm[k])):
+                c = min(nmax[k], room)
+                tot, room = tot + c * lnm[k], room - c
+            return tot
+        lo, hi = extreme(-1), extreme(1)
+        big = K * max(math.exp(hi) - 1 - hi, math.exp(lo) - 1 - lo)   # roughly the most synergy this group can add
+        if big >= SLACK_PTS or ranges_only:   # worth binaries: tighten [lo, hi] with the LP relaxation of the relic choice
+            L = pulp.lpSum(lnm[k] * n[k] for k in ms)
+            for sense in (1, -1):
+                prob.setObjective(sense * L)
+                if prob.solve(pulp.HiGHS(msg=False, mip=False)) == pulp.LpStatusOptimal:
+                    v = pulp.value(L) + sense * 1e-6
+                    hi, lo = (min(hi, v), lo) if sense > 0 else (hi, max(lo, v))
+            prob.objective = None
+            lo, hi = min(lo, 0.0), max(hi, 0.0)   # the empty build (L = 0) is always possible
+        if hi - lo <= 1e-12:
+            continue
+        if big < SLACK_PTS:
+            bp = [lo, hi]
+        else:
+            segs = max(1, math.ceil((hi - lo) / SEG))
+            bp = {lo + (hi - lo) * j / segs for j in range(segs + 1)}
+            if focus:
+                L0 = sum(lnm[k] * focus.get(k, 0) for k in ms)
+                bp |= {L0 + FINE * j for j in range(-3, 4)}
+            bp = sorted(v for v in bp if lo <= v <= hi)
+            bp = [v for i, v in enumerate(bp) if i == 0 or v - bp[i - 1] > 1e-6]
+            if bp[-1] < hi:
+                bp.append(hi)
+        if ranges_only:
+            upper += K * max(math.exp(hi) - 1 - hi, math.exp(lo) - 1 - lo)   # synergy <= K (e^L - 1 - L): x >= ln(1+x)
+            continue
+        wd = [b2 - b1 for b1, b2 in zip(bp, bp[1:])]
+        d = [pulp.LpVariable(f"md_{gi}_{j}", 0, w) for j, w in enumerate(wd)]
+        for j in range(len(wd) - 1):   # fill in order: segment j+1 only once j is full
+            z = pulp.LpVariable(f"mz_{gi}_{j}", cat="Binary")
+            prob += d[j] >= wd[j] * z
+            prob += d[j + 1] <= wd[j + 1] * z
+        prob += pulp.lpSum(d) == pulp.lpSum(lnm[k] * n[k] for k in ms) - lo
+        pts = [math.exp(v) for v in bp]
+        out.append(K * (pts[0] - 1))
+        out += [K * (pts[j + 1] - pts[j]) / wd[j] * d[j] for j in range(len(wd))]
+        out += [-K * mult.members[k][0] * n[k] for k in ms]
+    return upper if ranges_only else out
 
 
 def best_builds(types, prefs, vessels, top, per_vessel, deep=True):
     """Lazily merge per-vessel solution streams into a global top list; identical relic sets across vessels merge."""
-    streams = {v["name"]: solutions(v, types, prefs, deep) for v in vessels}
+    streams, pending = {}, []
     heap, results, seen, per, tick = [], [], {}, defaultdict(list), itertools.count()
 
     def advance(name):
+        if name not in streams:
+            streams[name] = solutions(next(v for v in vessels if v["name"] == name), types, prefs, deep)
         for sc, build in streams[name]:
             heapq.heappush(heap, (-sc, next(tick), name, build))
             return
 
-    for name in streams:
-        advance(name)
-    while heap and (len(results) < top or any(len(per[v["name"]]) < per_vessel for v in vessels)):
+    if per_vessel or not prefs.mult.groups:
+        for v in vessels:
+            advance(v["name"])
+    else:   # top overall only: open a vessel's (costly) stream only once its cheap bound could beat what's queued
+        pending = sorted(((vessel_bound(v, types, prefs, deep), v["name"]) for v in vessels), reverse=True)
+    while True:
+        while pending and (not heap or pending[0][0] > -heap[0][0] - 1e-7):
+            advance(pending.pop(0)[1])
+        if not (heap and (len(results) < top or any(len(per[v["name"]]) < per_vessel for v in vessels))):
+            break
         neg, _, name, build = heapq.heappop(heap)
         key = frozenset(Counter(id(t) for _, t in build).items())
         if key in seen:
@@ -372,6 +526,81 @@ def best_builds(types, prefs, vessels, top, per_vessel, deep=True):
             per[name].append(res)
         if len(per[name]) < max(per_vessel, top):
             advance(name)
+    return results, per
+
+
+_JOB_CACHE = {}   # (prefs, relics, vessel, mode, n, fast) -> builds: an unchanged vessel isn't solved again
+FAST_SPARE = 2    # fast solves: this many extra builds without synergy, re-ranked with it
+
+
+def _vessel_job(job):
+    """Worker: one vessel's best n builds (score, [(slot, relic type)]) for parsed prefs `raw` over `relics`.
+    fast: the best n + FAST_SPARE builds without multiplicative synergy, scored exactly and re-ranked: near-instant
+    and usually right, but a build that only wins through synergy can be missed."""
+    raw, relics, vessel, deep, n, fast = job
+    prefs = Prefs(None, relics, raw)
+    types = relic_types(relics, prefs)
+    if not fast:
+        return list(itertools.islice(solutions(vessel, types, prefs, deep), n))
+    prob, solver, slots, x, b, _ = _model(vessel, types, prefs, deep, plain=True)
+    out = []
+    for _ in range(n + FAST_SPARE):
+        if prob.solve(solver) != pulp.LpStatusOptimal:
+            break
+        used = [types[i] for (i, s), v in x.items() if v.value() > .5]
+        out.append((score(used, prefs)[0], arrange(used, slots)))
+        prob += _exclude(b, [i for i in b if b[i].value() > .5])
+    return sorted(out, key=lambda r: -r[0])[:n]
+
+
+def _job_key(raw, relics, deep, fast):
+    rk = (json.dumps({k: v for k, v in raw.items() if k != "vessels"}, sort_keys=True, default=str),
+          tuple((r["row"], r.get("relic_id"), tuple(e for e, *_ in r["effects"])) for r in relics))
+    return lambda v, n: (rk, json.dumps(v, sort_keys=True), deep, n, fast)
+
+
+def exact_cached(raw, relics, top, per_vessel, deep=True):
+    """Whether best_builds_parallel (exact) would answer from the cache alone."""
+    ck = _job_key(raw, relics, deep, False)
+    return all(ck(v, max(top, per_vessel)) in _JOB_CACHE for v in raw["vessels"])
+
+
+def best_builds_parallel(executor, raw, relics, top, per_vessel, deep=True, fast=False):
+    """best_builds with every vessel solved in parallel on `executor` (a process pool): same results. Each vessel
+    contributes its best max(top, per_vessel) builds, merged in score order (ties in vessel order); identical relic
+    sets across vessels merge as in best_builds (a vessel left short by that gets more, sequentially).
+    fast: a quick preview instead (see _vessel_job), not guaranteed best."""
+    vessels = raw["vessels"]
+    want = max(top, per_vessel)
+    ns = [want] * len(vessels)
+    ck = _job_key(raw, relics, deep, fast)
+    todo = [v for v in vessels if ck(v, want) not in _JOB_CACHE]
+    for v, sols in zip(todo, executor.map(_vessel_job, [(raw, relics, v, deep, want, fast) for v in todo])):
+        _JOB_CACHE[ck(v, want)] = sols
+    while len(_JOB_CACHE) > 2000:   # oldest first
+        del _JOB_CACHE[next(iter(_JOB_CACHE))]
+    lists = [_JOB_CACHE[ck(v, want)] for v in vessels]
+    while True:
+        order = sorted(((-sc, vi, k, build) for vi, sols in enumerate(lists) for k, (sc, build) in enumerate(sols)),
+                       key=lambda r: r[:3])
+        results, seen, per = [], {}, defaultdict(list)
+        for neg, vi, k, build in order:
+            name = vessels[vi]["name"]
+            key = frozenset(Counter(t["rows"][0] for _, t in build).items())
+            if key in seen:
+                seen[key]["also"].append(name)
+            elif len(per[name]) < want:
+                res = dict(score=-neg, vessel=name, build=build, also=[])
+                seen[key] = res
+                if len(results) < top:
+                    results.append(res)
+                per[name].append(res)
+        short = [vi for vi, v in enumerate(vessels) if len(per[v["name"]]) < want and len(lists[vi]) == ns[vi]]
+        if not short:
+            break
+        for vi in short:   # duplicates of earlier vessels' builds used up this vessel's list: fetch more
+            ns[vi] += 2
+            lists[vi] = _vessel_job((raw, relics, vessels[vi], deep, ns[vi], fast))
     return results, per
 
 

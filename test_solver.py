@@ -1,7 +1,10 @@
-"""Brute-force cross-check of the MILP on random small inventories, random weights, characters and both modes.
+"""Brute-force cross-check of the MILP and the fast search (fast_search.py) on random small inventories, random
+weights, characters and both modes.
 Usage: uv run test_solver.py [NR0000.sl2 | all_relics_exported_YYYYMMDD.xlsx | -] [trials]   (default / "-": your save)"""
 import itertools, random, sys, tomllib
 from pathlib import Path
+import numpy as np
+import fast_search
 import relic_opt as ro
 
 
@@ -50,6 +53,46 @@ def synergy_checks():
     print("synergy checks ok")
 
 
+def mult_checks(relics):
+    """Multiplicative synergy: two Physical Attack Up +4 multiply on the physical part (exact formula); a weapon-class
+    buff multiplies with Physical Attack Up but not with another class's buff; the MILP (bound + exact re-rank) matches
+    brute force on samples rich in damage multipliers."""
+    t = ro.sl2_reader.Tables()
+
+    def relic(row, e):
+        return dict(row=row, ref="test ", name=f"test {row}", color="Red", deep=False, relic_id=0, salable=True,
+                    effects=[(e, ro.clean(t.effect(e)), None, None)])
+    up1, up2, gh, cw = relic(1, 6001401), relic(2, 6001401), relic(3, 7331300), relic(4, 7332300)
+    raw = tomllib.loads(ro.prefs_path("Raider").read_text(encoding="utf-8"))
+    prefs = ro.Prefs(None, [up1, up2, gh, cw], raw)
+    types = sorted(ro.relic_types([up1, up2, gh, cw], prefs), key=lambda t: t["rows"][0])   # up (2 rows), gh, cw
+    up, ghT, cwT = types
+    sc = lambda *ts: ro.score(list(ts), prefs)[0]
+    m = prefs.mult
+    x, cov = m.members[6001401]
+    share = sum(s for s, ms in m.groups if 6001401 in ms)
+    assert abs(sc(up, up) - 2 * sc(up) - m.k * share * x * x) < 1e-9          # (1+x)^2 - 1 - 2x = x^2 on its parts
+    assert sc(up, ghT) > sc(up) + sc(ghT) + 1e-6                               # overlap: Great Hammer physical hits
+    assert abs(sc(ghT, cwT) - sc(ghT) - sc(cwT)) < 1e-9                         # different weapons: no overlap
+    vessel = dict(name="test", normal="RRR", deep="")
+    assert abs(next(ro.solutions(vessel, types, prefs, False))[0] - brute(vessel, types, prefs, False)) < 1e-6
+    rng = random.Random(7)
+    for prof in ("Raider", "Duchess", "Executor"):
+        raw = tomllib.loads(ro.prefs_path(prof).read_text(encoding="utf-8"))
+        prefs = ro.Prefs(None, relics, raw)
+        hot = [r for r in relics if any(e in prefs.mult.members or c is not None and -c in prefs.mult.members
+                                        for e, _, c, _ in r["effects"])]
+        for trial in range(4):
+            sample = rng.sample(hot, min(len(hot), 30)) + rng.sample(relics, 15)
+            types = ro.relic_types(sample, prefs)
+            vessel = rng.choice(raw["vessels"])
+            sols = ro.solutions(vessel, types, prefs, True)
+            got = [next(sols)[0] for _ in range(3)]
+            exp = brute(vessel, ro.relic_types(sample, prefs), prefs, True)
+            assert abs(got[0] - exp) < 1e-6 and got == sorted(got, reverse=True), (prof, got, exp)
+    print("multiplicative synergy checks ok")
+
+
 def main():
     relics = ro.load_relics(sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else None)
     trials = int(sys.argv[2]) if len(sys.argv) > 2 else 30
@@ -66,8 +109,7 @@ def main():
         raw["once"][str(ro.rules.RALLY_BASE)] = rng.uniform(0, 10)
         raw["synergies"] = {k: rng.choice([0, rng.uniform(0 if k in ro.rules.SYNERGY_EXCLUSIVE else -6, 8)])
                             for k in ro.rules.SYNERGY_DEFAULTS}
-        raw["damage_model"] = dict(base["damage_model"], points_per_pct_damage=rng.uniform(0.2, 2),
-                                   two_handed=rng.choice([0, 0.5, 1]))
+        raw["synergy"] = dict(base.get("synergy", {}), points_per_pct_damage=rng.uniform(0.2, 2))
         prefs = ro.Prefs(None, relics, raw)
         for ids in prefs.exclusive:            # exclusive effects: positive weights so they compete
             for e in ids:
@@ -83,12 +125,19 @@ def main():
         types = ro.relic_types(sample, prefs)
         got = next(ro.solutions(vessel, types, prefs, deep), (0.0, []))[0]
         exp = brute(vessel, ro.relic_types(sample, prefs), prefs, deep)
-        status = "ok" if abs(got - exp) < 1e-6 else "MISMATCH"
-        print(f"trial {trial:2} {'DoN' if deep else 'normal':6} {vessel['name']:32} milp {got:7.2f}  brute {exp:7.2f}  {status}")
+        fast = fast_search.top_builds(vessel, types, prefs, deep, 1)[0][0]
+        sc = fast_search.Scorer(types, prefs)   # vectorized score() on random builds (index len(types): no relic)
+        builds = np.array([[rng.randrange(len(types) + 1) for _ in range(6)] for _ in range(300)])
+        ref = [ro.score([types[i] for i in b if i < len(types)], prefs)[0] for b in builds]
+        assert np.allclose(sc(builds), ref, rtol=0, atol=1e-9), "fast_search.Scorer disagrees with score()"
+        status = "ok" if abs(got - exp) < 1e-6 and abs(fast - exp) < 1e-6 else "MISMATCH"
+        print(f"trial {trial:2} {'DoN' if deep else 'normal':6} {vessel['name']:32} milp {got:7.2f}  fast {fast:7.2f}  "
+              f"brute {exp:7.2f}  {status}")
         if status != "ok":
             sys.exit(1)
     print("all trials match")
     synergy_checks()
+    mult_checks(relics)
     owned = {r.get("relic_id") for r in relics}
     extra = ro.guaranteed_relics(relics)   # not owned, never a real row, named, not sellable, no duplicates
     for r in extra:

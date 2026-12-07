@@ -17,13 +17,14 @@ identical copies than needed), so you can sell those too. Uses the weights in pr
 The web UI (relic_ui.py, "Keep & sell" tab) shows the same lists; this writes them to favorites.md.
 
 Usage: uv run favorites.py [save.sl2] [--slot NAME] [--main Raider [--main "Wylder (Halo Scythe)" ...]] [--keep-score 12]
-       [--top 3] [--main-per-vessel 3] [--unfavorite]
+       [--top 3] [--main-per-vessel 3] [--unfavorite] [--exact]
 """
-import argparse, struct, tomllib
+import argparse, os, struct, tomllib
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import fast_search
 import relic_opt as ro
 import sl2_reader as s
 
@@ -71,8 +72,11 @@ def solve(job):
       * its top `top` loadouts overall from the relics you own now, and
       * its best loadout on every vessel (a main's top `per_vessel`) if you also had every guaranteed relic you don't
         own yet (those take slots but never count as kept, so a relic one of them would displace isn't kept for it).
-    Each vessel's solutions are computed once and shared."""
-    profile, mode, top, per_vessel, main, path, slot, raw = job
+    Each vessel's solutions are computed once and shared. exact: the MILP (relic_opt.solutions) instead of the fast
+    search (fast_search.top_builds): ~20x less CPU and not guaranteed, but checked against the MILP build for build
+    (top 3 + ties on every vessel, profile, mode and pool) it found all of them on a full save, and all but 1 in ~17,000
+    on random subsets of it (a #2 tied with #3, of mostly other relics than #1)."""
+    profile, mode, top, per_vessel, main, path, slot, raw, exact = job
     rel = ro.load_relics(path, slot)
     pool = ro.with_guaranteed(rel)
     p = load_prefs(profile, pool, raw)
@@ -83,11 +87,16 @@ def solve(job):
         assumed = [t["name"] for _, t in build if t["rows"][0] < 0]
         return f" (with guaranteed {', '.join(assumed)})" if assumed else ""
 
-    class Streams:   # lazily solved builds per vessel, each computed once and shared
-        def __init__(self, relics):
+    class Streams:   # solved builds per vessel, each computed once and shared
+        def __init__(self, relics, k):
             types = ro.relic_types(relics, p)
-            self.it = {v["name"]: ro.solutions(v, types, p, deep) for v in p.vessels}
-            self.got = {n: [] for n in self.it}
+            if exact:   # lazily, as far as asked
+                self.it = {v["name"]: ro.solutions(v, types, p, deep) for v in p.vessels}
+                self.got = {n: [] for n in self.it}
+            else:       # the top k + ties: all that's asked of a vessel (a build in the top k overall is in its top k)
+                sc = fast_search.Scorer(types, p)
+                self.got = {v["name"]: fast_search.top_builds(v, types, p, deep, k, sc) for v in p.vessels}
+                self.it = {n: iter(()) for n in self.got}
 
         def nth(self, n, i):   # i-th best (score, build) on vessel n, or None
             while len(self.got[n]) <= i:
@@ -97,8 +106,8 @@ def solve(job):
                 self.got[n].append(x)
             return self.got[n][i]
 
-    own = Streams(rel)
-    plus = Streams(pool)
+    own = Streams(rel, top)
+    plus = Streams(pool, per_vessel if main else 1)
     for n in plus.it:
         k, i = per_vessel if main else 1, 0
         while (x := plus.nth(n, i)) is not None:
@@ -141,12 +150,27 @@ def standalone_scores(rel, chars, raws=None):
     return sc
 
 
-def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, main_per_vessel=3, workers=8, raws=None):
+def low_priority():
+    """Pool initializer for background runs: below-normal CPU priority, so solves you're waiting on come first."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            k = ctypes.windll.kernel32
+            k.SetPriorityClass(k.GetCurrentProcess(), 0x4000)   # BELOW_NORMAL_PRIORITY_CLASS
+        else:
+            os.nice(10)
+    except Exception:
+        pass
+
+
+def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, main_per_vessel=3, workers=None, raws=None,
+              background=False, exact=False):
     """The relics to favorite, and the favorited ones you could unfavorite and sell. `path`: a save (default: yours) or
     an .xlsx export (no favorite flags: none counted). Returns dict(keep=[relic dict + reasons], unfavorite=[same],
     total, favorited, unsellable, sell, mains, keep_score, top, source, has_favorites). `sell` counts sellable relics
     that are neither favorited nor listed; unfavoriting the `unfavorite` list adds those to it. `raws`: {profile: parsed
-    prefs} used instead of those profiles' files (the web UI's unsaved edits)."""
+    prefs} used instead of those profiles' files (the web UI's unsaved edits). background: run at low CPU priority.
+    exact: solve with the MILP instead of the fast search (see solve)."""
     src = Path(path) if path else s.default_save()
     rel = ro.load_relics(str(src), slot)
     if src.suffix.lower() in (".sl2", ".co2"):
@@ -157,8 +181,8 @@ def recommend(path=None, slot=None, mains=("Raider",), keep_score=12.0, top=3, m
     chars = list(ro.profiles())
     mains = [c for c in mains if c in chars]
     raws = raws or {}
-    jobs = [(c, m, top, main_per_vessel, c in mains, str(src), slot, raws.get(c)) for c in chars for m in ro.MODES]
-    with ProcessPoolExecutor(min(workers, len(jobs))) as ex:
+    jobs = [(c, m, top, main_per_vessel, c in mains, str(src), slot, raws.get(c), exact) for c in chars for m in ro.MODES]
+    with ProcessPoolExecutor(min(workers or os.cpu_count() or 8, len(jobs)), initializer=low_priority if background else None) as ex:
         results = [x for out in ex.map(solve, jobs) for x in out]
 
     need, reasons = defaultdict(int), defaultdict(list)   # head row -> copies needed / why
@@ -215,10 +239,11 @@ def main():
     ap.add_argument("--top", type=int, default=3, help="keep relics in every profile's top N loadouts overall")
     ap.add_argument("--main-per-vessel", type=int, default=3, help="keep relics in a main's top N loadouts per vessel")
     ap.add_argument("--unfavorite", action="store_true", help="also list favorited relics you no longer need")
+    ap.add_argument("--exact", action="store_true", help="solve with the exact MILP (slow) instead of the fast search")
     ap.add_argument("--out", default=str(HERE / "favorites.md"))
     a = ap.parse_args()
 
-    r = recommend(a.save, a.slot, a.main or ["Raider"], a.keep_score, a.top, a.main_per_vessel)
+    r = recommend(a.save, a.slot, a.main or ["Raider"], a.keep_score, a.top, a.main_per_vessel, exact=a.exact)
     sell = r["sell"] + (len(r["unfavorite"]) if a.unfavorite else 0)
     unf = f"{len(r['unfavorite'])} to unfavorite, " if a.unfavorite else ""
     summary = (f"{len(r['keep'])} to favorite, {unf}{sell} to sell ({r['favorited']} already favorited, "
