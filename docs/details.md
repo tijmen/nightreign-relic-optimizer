@@ -149,8 +149,10 @@ dormant_attack_power = 8
 armament_frost_conceal = 0   # off
 ```
 
-The editor shows each effect's or curse's pairs under its name; a build lists every scoring pair on one of its two
-halves ("synergy -4 with All Resistances Down"), and the CLI lists it as "synergy: A + B". Keep & sell's "scores >= 12
+The editor shows each effect's or curse's pairs under its name. In a build, each scoring pair gets its own dashed
+sticker on every effect or curse in it, with the pair's points shared equally (a -3 pair: -1.5 on each half; hover for
+"synergy -3 with ..., shared by 2"); the main sticker is only the effect's own weight. The CLI lists it as
+"synergy: A + B". Keep & sell's "scores >= 12
 on its own" counts a synergy only when the relic holds both halves. Pairs whose value depends on whether "in vicinity"
 effects count your own status (Madness curse + Madness in Vicinity Improves Attack Power, etc.) are left out.
 
