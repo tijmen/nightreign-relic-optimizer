@@ -46,9 +46,9 @@ points_per_pct_damage = 1.3
 sources = { weapon = 0.53, skill = 0.23, art = 0.22, other = 0.01 }
 weapon_classes = { Greatsword = 0.4, "Curved Greatsword" = 0.2, "Colossal Sword" = 0.2, "Straight Sword" = 0.2 }
 affinity_weapon = 0.67
-affinity_elemental = 0.3
+affinity_elemental = 0.48
 elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
-skill_art_elemental = 0.25
+skill_art_elemental = 0.32
 
 # ============================================================================
 # EFFECT WEIGHTS  (key = effect ID, value = points; negative = bad)

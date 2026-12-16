@@ -46,7 +46,7 @@ points_per_pct_damage = 1.39
 sources = { weapon = 0.56, skill = 0.24, art = 0.12, other = 0.07 }
 weapon_classes = { Dagger = 0.5, "Thrusting Sword" = 0.25, "Curved Sword" = 0.25 }
 affinity_weapon = 0.67
-affinity_elemental = 0.3
+affinity_elemental = 0.48
 elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
 skill_art_elemental = 0.26
 

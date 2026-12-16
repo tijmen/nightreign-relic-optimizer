@@ -46,9 +46,9 @@ points_per_pct_damage = 1.39
 sources = { weapon = 0.62, skill = 0.21, art = 0.09, other = 0.09 }
 weapon_classes = { Bow = 0.67, Dagger = 0.33 }
 affinity_weapon = 0.67
-affinity_elemental = 0.3
+affinity_elemental = 0.48
 elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
-skill_art_elemental = 0.25
+skill_art_elemental = 0.32
 
 # ============================================================================
 # EFFECT WEIGHTS  (key = effect ID, value = points; negative = bad)
