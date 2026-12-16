@@ -80,9 +80,9 @@ skill_art_elemental = 0.31
 7001100 = 6     # Continuous HP Recovery
 6611400 = 4     # Improved Flask HP Restoration
 # --- Max HP / FP / stamina
-6610600 = 2     # Increased Maximum Stamina
-6610500 = 0.5   # Increased Maximum FP
-6610400 = 4     # Increased Maximum HP
+6610600 = 4     # Increased Maximum Stamina
+6610500 = 8     # Increased Maximum FP
+6610400 = 8     # Increased Maximum HP
 # --- Damage negation & resistances
 7003600 = 0.5   # Improved Madness Resistance
 7003500 = 0.8   # Improved Frost Resistance
@@ -120,10 +120,10 @@ skill_art_elemental = 0.31
 7012300 = 3     # Improved Damage Negation at Low HP
 # --- Attack power
 7035800 = 1     # Boosts Attack Power of Added Affinity Attacks
-7006700 = 10    # Improved Skill Attack Power
-7001802 = 5.5   # Holy Attack Power Up +2
-7001801 = 4     # Holy Attack Power Up +1
-7001800 = 3     # Holy Attack Power Up
+7006700 = 12    # Improved Skill Attack Power
+7001802 = 6     # Holy Attack Power Up +2
+7001801 = 5     # Holy Attack Power Up +1
+7001800 = 4     # Holy Attack Power Up
 7001702 = 1     # Lightning Attack Power Up +2
 7001701 = 0.5   # Lightning Attack Power Up +1
 7001700 = 0.5   # Lightning Attack Power Up
@@ -177,9 +177,9 @@ skill_art_elemental = 0.31
 7000800 = 2.5   # Character Skill Cooldown Reduction +1
 7000801 = 3     # Character Skill Cooldown Reduction +2
 7000802 = 3.5   # Character Skill Cooldown Reduction +3
-7000900 = 1.5   # Ultimate Art Auto Charge +1
-7000901 = 2     # Ultimate Art Auto Charge +2
-7000902 = 2.5   # Ultimate Art Auto Charge +3
+7000900 = 2     # Ultimate Art Auto Charge +1
+7000901 = 2.5   # Ultimate Art Auto Charge +2
+7000902 = 3     # Ultimate Art Auto Charge +3
 # --- Stats & poise
 7000702 = 0     # Arcane +3
 7000701 = 0     # Arcane +2

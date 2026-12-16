@@ -79,9 +79,9 @@ skill_art_elemental = 0.25
 7001100 = 6     # Continuous HP Recovery
 6611400 = 4     # Improved Flask HP Restoration
 # --- Max HP / FP / stamina
-6610600 = 2     # Increased Maximum Stamina
-6610500 = 0.5   # Increased Maximum FP
-6610400 = 4     # Increased Maximum HP
+6610600 = 3     # Increased Maximum Stamina
+6610500 = 2     # Increased Maximum FP
+6610400 = 8     # Increased Maximum HP
 # --- Damage negation & resistances
 7003600 = 0.5   # Improved Madness Resistance
 7003500 = 0.8   # Improved Frost Resistance

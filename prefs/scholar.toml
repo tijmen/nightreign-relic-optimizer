@@ -44,7 +44,7 @@ vessels = [
 [synergy]
 points_per_pct_damage = 1.12
 sources = { weapon = 0.39, skill = 0.24, art = 0.2, other = 0.17 }
-weapon_classes = {  }
+weapon_classes = {}
 affinity_weapon = 0.67
 affinity_elemental = 0.3
 elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
@@ -268,8 +268,8 @@ skill_art_elemental = 0.28
 7043300 = 0     # Improved Carian Sword Sorcery
 7043200 = 0     # Improved Stonedigger Sorcery
 7040500 = 1     # Improved Glintstone and Gravity Stone Damage
-7040400 = 1     # Improved Throwing Knife Damage
-7040300 = 2     # Improved Throwing Pot Damage
+7040400 = 4     # Improved Throwing Knife Damage
+7040300 = 8     # Improved Throwing Pot Damage
 7040200 = 1     # Improved Critical Hits
 7040000 = 2     # Improved Initial Standard Attack
 7006100 = 0.5   # Improved Stance-Breaking when Wielding Two Armaments
