@@ -70,7 +70,7 @@ legacy ones). Shop odds are the game's own (regulation.bin, ItemTableParam lots 
 35% two / 20% three; Deep Scenic's nine strong / plain / curse templates); effect odds are the roll tables in
 `reference/save_editor/param/AttachEffectTableParam.csv`; colors are 25% each. Every roll that could beat the build is
 scored exactly (a bound skips the rest; the page warns if the bound failed on a run). It takes minutes (Deep of Night:
-2-6 min Quick, 15-40 min Thorough, which tries 5 / 40 builds per vessel slot; Normal: under a minute), so it runs only
+2-6 min, trying the new relic with the 5 best builds per vessel slot; Normal: under a minute), so it runs only
 when you click Calculate, in its own low-priority process; the last result stays on the tab until the next.
 
 **God build** (`godbuild.py`, also `uv run godbuild.py [--profile Raider] [--normal]`): the header's nightfarer's (or

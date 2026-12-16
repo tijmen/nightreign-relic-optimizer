@@ -460,11 +460,11 @@ def make_handler(app):
                         save(app.path(st["character"]), st)
                     app.prefetch()   # the saved prefs change Keep & sell
                     self.send(dict(ok=True))
-                elif self.path == "/api/bazaar":   # {action: "start", k, ...Builds-tab state} | {action: "cancel"}
+                elif self.path == "/api/bazaar":   # {action: "start", ...Builds-tab state} | {action: "cancel"}
                     if st.get("action") == "cancel":
                         self.send(app.bazaar_cancel())
                     else:
-                        self.send(app.bazaar_start(st, 40 if st.get("k") == 40 else 5))
+                        self.send(app.bazaar_start(st, 5))   # 5 partial builds per slot: 40 found ~2% more, at 5-8x the time
                 elif self.path == "/api/god":   # {character, expedition, edits: Builds-tab state of that profile or null}
                     self.send(app.god(st))
                 elif self.path == "/api/prefetch":   # {mains}: the page's mains, to have Keep & sell ready

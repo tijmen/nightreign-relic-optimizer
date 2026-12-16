@@ -189,11 +189,8 @@ body:not(.tab-keep) #keep, body:not(.tab-bazaar) #bazaar, body:not(.tab-god) #go
       </div>
       <p class="help">Calculates the expected value of Scenic Flatstones (600 murk) vs Deep Scenic Flatstones (1800 murk) for
         <span id="bz-for"></span>.</p>
-      <div class="warn">⚠ Takes a long time: <b>2–6 min</b> (Quick) or <b>15–40 min</b> (Thorough).</div>
+      <div class="warn">⚠ Takes a long time: <b>2–6 min</b>.</div>
       <div class="row1">
-        <div class="seg" id="bz-k" title="Candidate builds kept per vessel slot (5 or 40). Quick and Thorough agreed within ~2% when this was checked">
-          <button data-k="5">Quick</button><button data-k="40">Thorough</button>
-        </div>
         <button id="bz-run" class="primary">Calculate</button>
         <button id="bz-cancel" class="hidden">Cancel</button>
       </div>
@@ -648,21 +645,19 @@ $("#god-run").addEventListener("click", async () => {
 });
 
 // ---------------------------------------------------------------- Expected value tab
-let bzK = +(store.get("bazaar-k") || 5), bzTimer = null, bzLast = null;
+let bzTimer = null, bzLast = null;
 const bzSig = () => JSON.stringify({ e: S.entries.map(e => [e.id, e.kind, e.w]), s: S.synergy, c: S.curse_count_penalty,
   y: S.synergies.map(s => s.w), v: S.vessels.map(v => v.on), ch: S.character, x: expedition, g: $("#guar").checked });
 function bzShowK() {
-  for (const b of $("#bz-k").children) b.classList.toggle("on", +b.dataset.k === bzK);
-  $("#bz-run").textContent = `Calculate (${expedition === "normal" ? "under 1 min" : bzK === 5 ? "2–6 min" : "15–40 min"})`;
+  $("#bz-run").textContent = `Calculate (${expedition === "normal" ? "under 1 min" : "2–6 min"})`;
 }
-$("#bz-k").addEventListener("click", e => { if (!e.target.dataset.k) return; bzK = +e.target.dataset.k; store.set("bazaar-k", bzK); bzShowK(); });
 function bzShow() {
   if (!S) return;
   $("#bz-for").textContent = settingsText();
   bzShowK(); bzPoll();
 }
 $("#bz-run").addEventListener("click", async () => {
-  const r = await (await post("/api/bazaar", { ...payload(), action: "start", k: bzK, edited: dirty(), sig: bzSig() })).json();
+  const r = await (await post("/api/bazaar", { ...payload(), action: "start", edited: dirty(), sig: bzSig() })).json();
   bzRender(r);
 });
 $("#bz-cancel").addEventListener("click", async () => bzRender(await (await post("/api/bazaar", { action: "cancel" })).json()));
@@ -697,7 +692,7 @@ function bzResult(R, running) {
   if (!R) { $("#bz-body").innerHTML = `<div class="empty">${running ? "Working… the result shows here when it's done." : "Not calculated yet."}</div>`; return; }
   const P = R.params, st = R.stones, when = new Date(R.finished * 1000);
   const forText = `${P.character} · ${P.expedition === "don" ? "Deep of Night" : "Normal"} · ${P.guaranteed ? "with guaranteed relics" : "owned relics only"}`
-    + `${P.edited ? " · unsaved edits" : ""} · ${P.k === 5 ? "Quick" : "Thorough"} · ${fmtTime(R.seconds)} · ${when.toLocaleString()}`;
+    + `${P.edited ? " · unsaved edits" : ""} · ${fmtTime(R.seconds)} · ${when.toLocaleString()}`;
   const stale = S && P.sig !== undefined && P.sig !== bzSig();
   const ranked = [...st].sort((a, b) => b.per_million - a.per_million);
   let verdict;
@@ -726,7 +721,7 @@ function bzResult(R, running) {
         <span>${x.effects.map(esc).join(" · ")}</span><span class="t">${esc(x.template)}, ${oneIn(x.p)} buys</span></div>`).join("")}</details>`;
   }
   const devBad = st.some(s => s.templates.some(t => t.dev > t.margin + 1e-9 || t.dev_curse > t.margin + 1e-9));
-  h += `<p class="foot">Each buy compared with your #1 build today; selling relics back not counted.${devBad ? ` <b style="color:var(--neg)">⚠ The bound missed on this run: some gains may be missing, try Thorough.</b>` : ""}</p>`;
+  h += `<p class="foot">Each buy compared with your #1 build today; selling relics back not counted.${devBad ? ` <b style="color:var(--neg)">⚠ The bound missed on this run: some gains may be missing.</b>` : ""}</p>`;
   $("#bz-body").innerHTML = h;
 }
 
