@@ -1,9 +1,9 @@
 """Relic Optimizer web UI. Four tabs:
   * Builds: edit preference weights in a table, see the top loadouts update live.
   * Keep & sell: the relics to favorite in game before selling the rest (favorites.recommend), for your chosen mains.
-  * Bazaar odds: how much a Scenic / Deep Scenic Flatstone is expected to improve the best build (bazaar.analyze);
-    minutes of CPU, so it runs only when asked, in its own process.
-  * Best build: the #1 build for the Builds tab's settings, laid out to equip in game.
+  * Expected value: how much a Scenic / Deep Scenic Flatstone is expected to improve the best build
+    (bazaar.analyze); minutes of CPU, so it runs only when asked, in its own process.
+  * God build: a profile's best possible build out of every relic the game can make (godbuild.search), on request.
 
 Usage:  uv run relic_ui.py [NR0000.sl2 | all_relics_exported_YYYYMMDD.xlsx] [--slot NAME] [--port 8765]
         (default: your save in %APPDATA%\\Nightreign; reload the page after playing to re-read it)
@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 import bazaar
 import favorites
+import godbuild
 import relic_opt as ro
 import rules
 
@@ -291,6 +292,24 @@ class App:
             b["elapsed"] = round(time.time() - b["started"])
         return b
 
+    def god(self, st):
+        """God build for st["character"] in Deep of Night and Normal (solved in parallel): saved prefs, or st["edits"]
+        (the Builds tab's unsaved edits of that profile)."""
+        raw = self.edited(st["edits"]) if st.get("edits") else \
+            tomllib.loads(self.path(st["character"]).read_text(encoding="utf-8"))
+        with self.lock:
+            relics = self.relics
+        t0 = time.perf_counter()
+        futs = {d: self.fast_ex.submit(godbuild.search, raw, d, relics) for d in (True, False)}
+        p, _ = godbuild.make_prefs(raw)
+        out = {}
+        for d, f in futs.items():
+            r = f.result()
+            build = [(s, t) for s, rel in enumerate(r["relics"]) if rel for t in ro.relic_types([rel], p)]
+            res = dict(build=build, vessel=r["vessel"], score=ro.score([t for _, t in build], p)[0], also=[])
+            out["don" if d else "normal"] = dict(build=self.describe(res, p, raw["vessels"], d), base=r["base"])
+        return dict(character=st["character"], edited=bool(st.get("edits")), ms=round((time.perf_counter() - t0) * 1000), **out)
+
     def edited(self, st):
         """A profile's prefs file, parsed, with the page's edits (weights, stacking, synergy model, vessels) applied."""
         raw = tomllib.loads(self.path(st["character"]).read_text(encoding="utf-8"))
@@ -392,7 +411,7 @@ class App:
                                  syn="; ".join(pair_why[(si, ei, "e")]), curse=curse, mult=mw,
                                  mult_why=prefs.mult.why.get(e, "")))
             slots.append(dict(label=f"{'D' if t['deep'] else 'N'}{s + 1}", color=colors[s], rows=t["rows"], ref=t["ref"],
-                              name=t["name"], effects=effs))
+                              name=t["name"], effects=effs, note=t.get("note")))
         return dict(score=round(res["score"], 2), mult=round(mult_total, 2), vessel=res["vessel"], normal=v["normal"], deep=v["deep"] if deep else "",
                     also=res["also"], slots=slots)
 
@@ -446,6 +465,8 @@ def make_handler(app):
                         self.send(app.bazaar_cancel())
                     else:
                         self.send(app.bazaar_start(st, 40 if st.get("k") == 40 else 5))
+                elif self.path == "/api/god":   # {character, edits: Builds-tab state of that profile or null}
+                    self.send(app.god(st))
                 elif self.path == "/api/prefetch":   # {mains}: the page's mains, to have Keep & sell ready
                     app.prefetch(st.get("mains"))
                     self.send(dict(ok=True))
