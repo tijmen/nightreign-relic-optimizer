@@ -44,14 +44,14 @@ STONES = {
         "Grand (3 effects)": (0.20, [310, 210, 110], [])}),
     "Deep Scenic Flatstone": dict(price=1800, deep=True, templates={
         "1 strong + curse": (0.05, [2000000], [CURSE_TABLE]),
-        "1 plain": (0.05, [2200000], []),
-        "1 strong + curse, 1 plain": (0.25, [2000000, 2200000], [CURSE_TABLE]),
+        "1 weak": (0.05, [2200000], []),
+        "1 strong + curse, 1 weak": (0.25, [2000000, 2200000], [CURSE_TABLE]),
         "2 strong + 2 curses": (0.10, [2000000] * 2, [CURSE_TABLE] * 2),
-        "2 plain": (0.15, [2200000] * 2, []),
-        "1 strong + curse, 2 plain": (0.12, [2000000, 2200000, 2200000], [CURSE_TABLE]),
-        "2 strong + 2 curses, 1 plain": (0.08, [2000000, 2000000, 2200000], [CURSE_TABLE] * 2),
+        "2 weak": (0.15, [2200000] * 2, []),
+        "1 strong + curse, 2 weak": (0.12, [2000000, 2200000, 2200000], [CURSE_TABLE]),
+        "2 strong + 2 curses, 1 weak": (0.08, [2000000, 2000000, 2200000], [CURSE_TABLE] * 2),
         "3 strong + 3 curses": (0.04, [2000000] * 3, [CURSE_TABLE] * 3),
-        "3 plain": (0.16, [2200000] * 3, [])}),
+        "3 weak": (0.16, [2200000] * 3, [])}),
 }
 POOL_TABLES = {False: (110, 210, 310), True: (2000000, 2200000)}   # every effect a normal / deep relic can roll
 

@@ -43,7 +43,10 @@ Options: `--character Duchess` (default: all), `--mode don|normal` (default: the
 
 **Builds**: pick the nightfarer in the header and
 Deep of Night / Normal above the results (both remembered per browser). Edit weights / stacking / vessels in the table
-and the top loadouts re-solve on every change (~1.5 s). Click an effect in a result to jump to its weight. "Save to
+and the top loadouts re-solve on every change (~1.5 s). Click an effect in a result to jump to its weight. Under each
+effect, "Game:" gives what it does in numbers, read from the installed game's regulation.bin (e.g. "×1.12 physical
+damage", "damage taken ×1.35 for 15 s"); rebuild `reference/game_effects.json` after a game patch with
+`uv run --with zstandard build_game_effects.py` (row layouts: Smithbox's paramdefs, downloaded at build time). "Save to
 prefs/<character>.toml" writes edits back (comments and layout kept); unsaved edits are lost on reload.
 
 **Keep & sell**: the relics to favorite in game before selling everything that isn't favorited (`favorites.recommend`,
@@ -67,7 +70,7 @@ the Small Jar Bazaar's Scenic Flatstone (600 murk) vs Deep Scenic Flatstone (180
 Builds tab's nightfarer, expedition, Guaranteed relics checkbox and (unsaved) weights: expected points and the chance of
 any improvement per 1,000,000 murk, per buy, by relic type, and the rolls worth the most. Current stones only (not the
 legacy ones). Shop odds are the game's own (regulation.bin, ItemTableParam lots 49020 / 49300: Scenic 45% one effect /
-35% two / 20% three; Deep Scenic's nine strong / plain / curse templates); effect odds are the roll tables in
+35% two / 20% three; Deep Scenic's nine strong / weak / curse templates); effect odds are the roll tables in
 `reference/save_editor/param/AttachEffectTableParam.csv`; colors are 25% each. Every roll that could beat the build is
 scored exactly (a bound skips the rest; the page warns if the bound failed on a run). It takes minutes (Deep of Night:
 2-6 min, trying the new relic with the 5 best builds per vessel slot; Normal: under a minute), so it runs only
@@ -76,7 +79,7 @@ when you click Calculate, in its own low-priority process; the last result stays
 **God build** (`godbuild.py`, also `uv run godbuild.py [--profile Raider] [--normal]`): the header's nightfarer's (or
 named build's) best possible build in Deep of Night or Normal (picked on the tab) out of every relic the game can make, owned or not, with
 its saved weights or your unsaved edits; on Calculate (~2 min Deep of Night, ~10 s Normal). A random normal relic rolls up to 3 effects from one pool;
-a random deep relic up to 3, each "strong" (with a curse) or "plain"; colors don't limit effects; two effects on one
+a random deep relic up to 3, each "strong" (with a curse) or "weak"; colors don't limit effects; two effects on one
 relic never share a compatibility group. Fixed-effect relics (remembrance, Nightlord, shop...) count too, where their
 colors fit one of the profile's vessels. The score only sees the multiset of effects and curses, so it searches over
 effects: a beam search (exact scores, `fast_search.Scorer`), then every one- and two-effect change of the best builds
@@ -112,7 +115,9 @@ next to a buff) and included in the score.
 
 - Your damage is split into parts by source (`sources`: weapon attacks / Character Skill / Ultimate Art / other),
   weapon class (`weapon_classes`: how often you run each) and element (`affinity_weapon`: share of runs on an affinity
-  weapon, which deals `affinity_elemental` = 30% of its damage as `elements`; `skill_art_elemental` for skill and art).
+  weapon, which deals `affinity_elemental` of its damage as `elements`: 0.48 per the game files, half of base attack and
+  about the same after stat scaling for every nightfarer; `skill_art_elemental` for skill and art, which for most
+  nightfarers deal a share of the weapon's attack, so affinity_weapon x affinity_elemental).
 - Each multiplier applies to some parts (`MULT_RULES`): Physical Attack Up to the physical part of everything,
   Improved Great Hammer Attack Power to Great Hammer attacks, Fire Attack Power Up to the fire part, Improved Affinity
   Attack Power to the elemental part, Improved Skill Attack Power to the Character Skill, Strength/Dexterity and the

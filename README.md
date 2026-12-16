@@ -39,4 +39,4 @@ Command-line versions, other save files, `.xlsx` exports and the scoring rules: 
 
 ## Credits
 
-Save format, game text and relic tables: [alfizari/Elden-Ring-Nightreign-Save-Editor](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor) (MIT, see `reference/save_editor/LICENSE`). Effect stacking rules: the community "Nightreign Useful Info" sheet. Stat scaling: the "Nightreign Attack Power Calculator" by Cryptid Tracker.
+Save format, game text and relic tables: [alfizari/Elden-Ring-Nightreign-Save-Editor](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor) (MIT, see `reference/save_editor/LICENSE`). Effect stacking rules: the community "Nightreign Useful Info" sheet. Effect numbers, shop odds and damage types: the game's regulation.bin, read with [Smithbox](https://github.com/vawser/Smithbox)'s paramdefs. Stat scaling: the "Nightreign Attack Power Calculator" by Cryptid Tracker.

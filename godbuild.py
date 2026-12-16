@@ -2,12 +2,12 @@
 
 A random normal relic rolls up to 3 effects from one pool (AttachEffectTableParam 110/210/310; the legacy and expedition
 tables are subsets); a random deep relic has up to 3 effects, each "strong" (table 2000000, with a curse from 3000000)
-or "plain" (2200000), in every mix. A relic's color doesn't limit its effects. Two effects on one relic never share a
+or "weak" (2200000), in every mix. A relic's color doesn't limit its effects. Two effects on one relic never share a
 compatibility group (or repeat). Fixed-effect relics (remembrance, Nightlord, shop...) are options too; their colors
 must fit the vessel.
 
 The score only sees the multiset of effects and curses, so the search is over effects ("items"): a normal effect, a
-deep strong effect with its curse, a deep plain effect, or a whole fixed relic. Packing: n normal effects fit in k
+deep strong effect with its curse, a deep weak effect, or a whole fixed relic. Packing: n normal effects fit in k
 relics iff n <= 3k and no compatibility group occurs more than k times (deal them round-robin); the same for deep.
   1. beam search: builds grown one item at a time (all expansions scored exactly by fast_search.Scorer, the BEAM best
      kept), every build seen remembered;
@@ -32,7 +32,7 @@ BEAM = 1500
 TOP = 40          # builds the closure starts from
 PAIR_ADD = 40     # two-item changes: the items with the best single-change gains
 NORMAL_TABLES = (110, 210, 310, 100, 200, 300)
-STRONG, PLAIN, CURSE = (2000000,), (2200000, 2100000), 3000000
+STRONG, WEAK, CURSE = (2000000,), (2200000, 2100000), 3000000
 CURSE_CANDS = 6   # curses tried with each strong effect in the search (all of them in the final polish)
 COLORS = ["Red", "Green", "Blue", "Yellow"]
 
@@ -42,7 +42,7 @@ def make_prefs(raw):
     T, compat = bazaar.tables()
     tab = sl2_reader.Tables()
     pool = lambda ts: sorted({rules.canon(e) for t in ts for e, _ in T[t]})
-    N, S, P, C = pool(NORMAL_TABLES), pool(STRONG), pool(PLAIN), sorted({c for c, _ in T[CURSE]})
+    N, S, P, C = pool(NORMAL_TABLES), pool(STRONG), pool(WEAK), sorted({c for c, _ in T[CURSE]})
     G = ro.guaranteed_relics([])
     dummy = [dict(effects=[(e, ro.clean(tab.effect(e)), None, None) for e in sorted(set(N) | set(S) | set(P))]),
              dict(effects=[(0, "", c, ro.clean(tab.effect(c))) for c in C])]
