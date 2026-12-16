@@ -38,8 +38,8 @@ Options: `--character Duchess` (default: all), `--mode don|normal` (default: the
 `--top N`, `--per-vessel N`, `--vessel "Urn"` (name filter), `--prefs other.toml`.
 
 ## Web UI (Relic Optimizer)
-`uv run relic_ui.py` opens http://127.0.0.1:8765/. It has two tabs, *Builds* and *Keep & sell* (`#builds` / `#keep` in
-the URL, so a refresh keeps the tab; a new visit opens on Builds).
+`uv run relic_ui.py` opens http://127.0.0.1:8765/. It has four tabs, *Builds*, *Keep & sell*, *Bazaar odds* and *Best build*
+(`#builds` / `#keep` / `#bazaar` / `#best` in the URL, so a refresh keeps the tab; a new visit opens on Builds).
 
 **Builds**: pick the nightfarer in the header and
 Deep of Night / Normal above the results (both remembered per browser). Edit weights / stacking / vessels in the table
@@ -61,6 +61,20 @@ takes ~7 s (see "Keep & sell's search" below); the result is cached until the sa
 editing recomputes. An `.xlsx` source has no favorite flags, so
 nothing counts as favorited. CLI options: `--main PROFILE` (repeatable, default Raider; e.g. `--main "Raider (Mage)"`),
 `--keep-score 12`, `--top 3`, `--main-per-vessel 3`, `--unfavorite`, `--exact` (the MILP instead of the fast search).
+
+**Bazaar odds** (`bazaar.py`, also `uv run bazaar.py [--profile Raider] [--normal] [--k 5]`): how much one relic from
+the Small Jar Bazaar's Scenic Flatstone (600 murk) or Deep Scenic Flatstone (1800 murk) is expected to improve the best
+build, for the Builds tab's nightfarer, expedition, Guaranteed relics checkbox and (unsaved) weights: expected points
+and the chance of any improvement per 1,000,000 murk, per buy, by relic type, and the rolls worth the most. Current
+stones only (not the legacy ones). Shop odds are the game's own (regulation.bin, ItemTableParam lots 49020 / 49300:
+Scenic 45% one effect / 35% two / 20% three; Deep Scenic's nine strong / plain / curse templates); effect odds are the
+roll tables in `reference/save_editor/param/AttachEffectTableParam.csv`; colors are 25% each. Every roll that could
+beat the build is scored exactly (a bound skips the rest; the page warns if the bound failed on a run). It takes minutes
+(Deep of Night: 2-6 min Quick, 15-40 min Thorough, which tries 5 / 40 builds per vessel slot; Normal: under a minute), so it
+runs only when you click Calculate, in its own low-priority process; the last result stays on the tab until the next.
+
+**Best build**: the #1 build for the Builds tab's settings, larger, with each relic's number (acquisition order) and the
+vessel to pick. Click an effect to jump to its weight on the Builds tab.
 
 **Keep & sell's search** (`fast_search.py`): Keep & sell needs every profile's top builds on every vessel, which the
 exact MILP takes about a minute for, so it uses a fast search instead: a beam search (builds grown one relic at a

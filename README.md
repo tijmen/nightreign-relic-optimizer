@@ -31,6 +31,10 @@ Pick your main(s), favorite the listed relics in game, then sell everything that
 
 ![The Keep & sell tab](docs/keep.png)
 
+## Bazaar odds and Best build
+
+**Bazaar odds**: is a Scenic or Deep Scenic Flatstone worth the murk for your build? Expected points per 1,000,000 murk and the chance of any improvement, from the game's own shop odds. It takes minutes, so it only runs when you click Calculate. **Best build**: your #1 build, laid out to equip.
+
 Command-line versions, other save files, `.xlsx` exports and the scoring rules: [docs/details.md](docs/details.md).
 
 ## Credits

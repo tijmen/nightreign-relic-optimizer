@@ -102,12 +102,45 @@ input.bad { outline: 1px solid var(--neg); }
 .err { color: var(--neg); white-space: pre-wrap; }
 .empty { color: var(--muted); padding: 20px; text-align: center; }
 #tabs button { padding: 5px 14px; font-weight: 600; }
-body.tab-keep .builds-only { display: none; }
-body:not(.tab-keep) #keep { display: none; }
-#keep { padding: 16px; }
-#keep .head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
-#keep .head .row1 { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
-#keep .help { color: var(--muted); font-size: 13px; margin: 0; }
+body:not(.tab-builds) .builds-only { display: none; }
+body.tab-keep .prof-only { display: none; }
+body:not(.tab-keep) #keep, body:not(.tab-bazaar) #bazaar, body:not(.tab-best) #best { display: none; }
+.page { padding: 16px; }
+.page .head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.page .head .row1 { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.page .help { color: var(--muted); font-size: 13px; margin: 0; max-width: 980px; }
+.page .meta { color: var(--muted); font-size: 12px; }
+/* Bazaar odds */
+.warn { border: 1px solid var(--Y); background: var(--mod); border-radius: 8px; padding: 8px 12px; font-size: 13px; max-width: 980px; }
+.progress { height: 8px; border-radius: 4px; background: var(--zero-bg); overflow: hidden; max-width: 980px; }
+.progress div { height: 100%; width: 0; background: var(--accent); transition: width .5s; }
+#bz-body { padding: 4px 14px 14px; }
+#bz-body h3 { font-size: 15px; margin: 18px 0 8px; }
+#bz-body .verdict { font-size: 16px; margin: 14px 0 4px; }
+#bz-body .stale { color: var(--neg); font-size: 13px; margin: 10px 0 0; }
+#bz-body table { max-width: 980px; }
+#bz-body td { padding: 6px 10px; }
+#bz-body thead td { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; background: var(--bg); }
+#bz-body td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#bz-body td.n b { font-size: 15px; }
+#bz-body tr.zero td { color: var(--muted); }
+#bz-body details { margin: 8px 0; max-width: 980px; }
+#bz-body summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+#bz-body .hit { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+#bz-body .hit .t { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#bz-body .foot { color: var(--muted); font-size: 12px; max-width: 980px; margin-top: 16px; }
+#bz-body .foot li { margin-bottom: 4px; }
+/* Best build */
+#best-body { padding: 14px; }
+#best-body .card { max-width: 900px; }
+#best-body .card h2 { font-size: 18px; padding: 12px 14px; }
+#best-body .slot { grid-template-columns: 64px 1fr; padding: 10px 14px; }
+#best-body .slot .lab { font-size: 15px; }
+#best-body .slot .lab .dot { width: 16px; height: 16px; }
+#best-body .slot .rel { font-size: 15px; margin-bottom: 3px; }
+#best-body .slot .rel .where { font-weight: 400; font-size: 12px; color: var(--muted); }
+#best-body .eff { font-size: 14px; }
+#best-body .equip { max-width: 900px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 #keep .summary { font-size: 15px; }
 #keep .summary b { font-variant-numeric: tabular-nums; }
 #keep .summary .sell { color: var(--neg); }
@@ -132,18 +165,63 @@ body:not(.tab-keep) #keep { display: none; }
 @media (max-width: 700px) { #keep { padding: 8px; } #keep td.relic, #keep td.why { width: auto; } }
 </style>
 </head>
-<body>
+<body class="tab-builds">
 <header>
   <h1>Relic Optimizer</h1>
-  <div class="seg" id="tabs"><button data-t="builds">Builds</button><button data-t="keep">Keep &amp; sell</button></div>
-  <select id="char" class="builds-only" title="Nightfarer: each has its own prefs/<name>.toml"></select>
-  <span class="meta builds-only" id="meta"></span>
+  <div class="seg" id="tabs"><button data-t="builds">Builds</button><button data-t="keep">Keep &amp; sell</button><button data-t="bazaar">Bazaar odds</button><button data-t="best">Best build</button></div>
+  <select id="char" class="prof-only" title="Nightfarer: each has its own prefs/<name>.toml"></select>
+  <span class="meta prof-only" id="meta"></span>
   <span class="spacer"></span>
   <span id="status" class="builds-only"></span>
   <button id="revert" class="builds-only" disabled title="Discard unsaved edits">Revert</button>
   <button id="save" class="primary builds-only" disabled>Save</button>
 </header>
-<section id="keep">
+<section id="bazaar" class="page">
+  <div class="panel">
+    <div class="head">
+      <div class="row1">
+        <b>Small Jar Bazaar: is a flatstone worth the murk?</b>
+        <span class="spacer" style="flex:1"></span>
+        <span class="meta" id="bz-status"></span>
+      </div>
+      <p class="help">How likely one random relic from the <b>Scenic Flatstone</b> (600 murk) or the <b>Deep Scenic Flatstone</b>
+        (1800 murk) is to beat your current #1 build, and the expected points gained per 1,000,000 murk. Uses the nightfarer and
+        settings of the Builds tab: <span id="bz-for"></span>. Current shop stones only, not the legacy ones; the odds come from the
+        game's own shop and roll tables.</p>
+      <div class="warn">⚠ <b>This takes a long time.</b> Nothing runs until you click Calculate. Then it keeps all your CPU cores
+        busy for about <b>2–6 minutes (Quick)</b> or <b>15–40 minutes (Thorough)</b> in Deep of Night; Normal expeditions take under a
+        minute. It runs at low priority in the background: the other tabs keep working (a bit slower), and you can leave this tab
+        and come back. Cancel stops it.</div>
+      <div class="row1">
+        <div class="seg" id="bz-k" title="Candidate builds kept per vessel slot. Quick and Thorough agreed within ~2% when this was checked">
+          <button data-k="5">Quick</button><button data-k="40">Thorough</button>
+        </div>
+        <span class="meta" id="bz-k-note"></span>
+        <button id="bz-run" class="primary">Calculate</button>
+        <button id="bz-cancel" class="hidden">Cancel</button>
+      </div>
+      <div class="progress hidden" id="bz-prog"><div></div></div>
+    </div>
+    <div id="bz-body"><div class="empty">Not calculated yet.</div></div>
+  </div>
+</section>
+<section id="best" class="page">
+  <div class="panel">
+    <div class="head">
+      <div class="row1">
+        <b>Your #1 build</b>
+        <span class="meta" id="best-for"></span>
+        <span class="spacer" style="flex:1"></span>
+        <span class="meta" id="best-status"></span>
+        <button id="best-run" title="Solve again">Refresh</button>
+      </div>
+      <p class="help">The single best build for the Builds tab's nightfarer, expedition, vessels, Guaranteed relics checkbox and
+        weights (unsaved edits included). Click an effect to jump to its weight on the Builds tab.</p>
+    </div>
+    <div id="best-body"><div class="empty">Loading…</div></div>
+  </div>
+</section>
+<section id="keep" class="page">
   <div class="panel">
     <div class="head">
       <div class="row1">
@@ -201,7 +279,7 @@ body:not(.tab-keep) #keep { display: none; }
 </main>
 <script>
 const $ = s => document.querySelector(s);
-let S = null, orig = null, mode = "overall", seq = 0, timer = null, prevTop = null, expedition = null;
+let S = null, orig = null, mode = "overall", seq = 0, timer = null, prevTop = null, expedition = null, lastExact = null;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
                 set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const key = e => (e.kind === "curse" ? "c" : "e") + e.id;
@@ -226,6 +304,7 @@ async function load(character) {
   $("#meta").textContent = `${S.export} (${S.relic_count} relics; ${S.guaranteed} guaranteed not owned yet) · ${S.prefs}` + (S.unknown ? ` · ⚠ ${S.unknown} IDs not in prefs (run --sync)` : "");
   $("#ccp").value = S.curse_count_penalty;
   fillModel(); render(); renderVessels(); solve(); prefetchKeep();
+  if (document.body.classList.contains("tab-bazaar")) bzShow();   // nightfarer switched on that tab
 }
 const mapText = m => Object.entries(m || {}).map(([k, v]) => `${k}: ${+(+v).toFixed(3)}`).join(", ");
 function parseMap(text) {   // "Colossal Weapon: 0.4, Greataxe: 0.3" -> {name: share}; null if malformed
@@ -420,32 +499,46 @@ async function solve() {
     if (r.error) return fail(r);
   }
   status(`Solved in ${(r.ms / 1000).toFixed(1)} s`);
-  showResults(r.builds);
+  showResults(r.builds, false, sigOf(body));
+  if (document.body.classList.contains("tab-best")) bestRun();   // edits made on the Builds tab, then switched here
 }
+// what the #1 build depends on (not how many builds to show, or how)
+const sigOf = p => JSON.stringify({ ...p, n: undefined, mode: undefined });
 
-function showResults(builds, preview) {
+function showResults(builds, preview, sig) {
   if (!builds.length) { $("#results").innerHTML = `<div class="empty">No builds (all vessels off?)</div>`; return; }
   const top = builds[0], topRows = new Set(top.slots.map(s => s.rows[0]));
   const delta = prevTop ? top.score - prevTop.score : 0;
   const prevRows = prevTop ? new Set(prevTop.slots.map(s => s.rows[0])) : null;
-  $("#results").innerHTML = (preview ? `<div class="preview-note">Preview: ranked without synergy. Exact ranking in a few seconds…</div>` : "") + builds.map((b, k) => `<div class="card${preview ? " preview" : ""}">
+  $("#results").innerHTML = (preview ? `<div class="preview-note">Preview: ranked without synergy. Exact ranking in a few seconds…</div>` : "")
+    + builds.map((b, k) => card(b, k, { preview, delta: k === 0 && prevTop ? delta : 0, changed: k === 0 ? prevRows : null })).join("");
+  if (!preview) { prevTop = top; lastExact = { sig, builds }; }   // the change marker compares exact results
+}
+
+// one build as a card. o.preview: dimmed; o.delta: score change sticker; o.changed: relic rows of the previous #1 (new
+// slots get a marker); o.big: the Best build tab (says where each relic is)
+function card(b, k, o = {}) {
+  const where = s => s.rows[0] < 0 ? "guaranteed, not owned yet"
+    : `${esc(s.ref)}${s.rows[0]}${s.rows.length > 1 ? ` (dupes: ${s.rows.slice(1).join(", ")})` : ""}`;
+  return `<div class="card${o.preview ? " preview" : ""}">
     <h2><span>#${k + 1}</span><span class="score">${b.score.toFixed(1)}</span>${Math.abs(b.mult) >= 0.005 ? `<span class="multsum" title="Of which multiplicative synergy (the lighter stickers)">incl. synergy ${fmt(b.mult)}</span>` : ""}
-      ${k === 0 && prevTop && Math.abs(delta) > 1e-9 ? `<span class="b ${cls(delta)}">${fmt(delta)}</span>` : ""}
+      ${Math.abs(o.delta || 0) > 1e-9 ? `<span class="b ${cls(o.delta)}">${fmt(o.delta)}</span>` : ""}
       <span>${esc(b.vessel)}</span>${dots(b.normal, b.deep)}
       ${b.also.length ? `<span class="also">same relics fit: ${esc(b.also.join(", "))}</span>` : ""}</h2>
-    ${b.slots.map(s => `<div class="slot ${k === 0 && prevRows && !prevRows.has(s.rows[0]) ? "changed" : ""}">
+    ${b.slots.map(s => `<div class="slot ${o.changed && !o.changed.has(s.rows[0]) ? "changed" : ""}">
       <div class="lab"><span class="dot ${s.color}"></span>${s.label}</div>
-      <div><div class="rel">${esc(s.name)} <small>${s.rows[0] < 0 ? "guaranteed, not owned yet" : `${esc(s.ref)}${s.rows[0]}${s.rows.length > 1 ? ` (dupes: ${s.rows.slice(1).join(", ")})` : ""}`}</small></div>
+      <div><div class="rel">${esc(s.name)} ${o.big ? `<span class="where">${s.rows[0] < 0 ? "guaranteed: you don't own it yet" : `relic ${where(s)}${s.ref === "#" ? " in order acquired" : ""}`}</span>` : `<small>${where(s)}</small>`}</div>
       ${s.effects.map(e => `<div class="eff" data-k="e${e.id}" title="${esc(e.note)}"><span class="b ${cls(e.w)}">${fmt(e.w)}</span>${pairB(e)}${multB(e)}<span class="n">${esc(e.name)}</span>
           ${/^(duplicate|inert|exclusive)/.test(e.note) ? `<span class="note">${esc(e.note)}</span>` : ""}${e.syn ? `<span class="note">${esc(e.syn)}</span>` : ""}</div>
         ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span>${pairB(e.curse)}${multB(e.curse)}<span class="n">${esc(e.curse.name)}</span>${e.curse.syn ? `<span class="note">${esc(e.curse.syn)}</span>` : ""}</div>` : ""}`).join("")}
       </div></div>`).join("")}
-  </div>`).join("");
-  if (!preview) prevTop = top;   // the change marker compares exact results
+  </div>`;
 }
 
-// click an effect in a result -> jump to its weight in the table
-$("#results").addEventListener("click", e => {
+// click an effect in a result -> jump to its weight in the table (from the Best build tab: switch to Builds first)
+$("#best-body").addEventListener("click", e => { if (e.target.closest(".eff")) { tab("builds"); jumpTo(e); } });
+$("#results").addEventListener("click", jumpTo);
+function jumpTo(e) {
   const el = e.target.closest(".eff"); if (!el) return;
   const tr = document.getElementById("r-" + el.dataset.k);
   if (!tr) return status(`${el.dataset.k.slice(1)} not in prefs (inert / unlisted)`);
@@ -453,16 +546,19 @@ $("#results").addEventListener("click", e => {
   tr.scrollIntoView({ block: "center" });
   tr.classList.add("flash"); setTimeout(() => tr.classList.remove("flash"), 50);
   const inp = tr.querySelector("input[type=number]"); if (inp) { inp.focus(); inp.select(); }
-});
+}
 
 // ---------------------------------------------------------------- Keep & sell tab
 let mains = null, keepSeq = 0, keepTimer = null, keepLoaded = null, lastKeep = null;
 const done = new Set();   // rows ticked off in this page view
 const keepEdits = () => S && dirty() ? S : null;   // the Builds tab's unsaved edits, used in place of that prefs file
+const TABS = ["builds", "keep", "bazaar", "best"];
 function tab(t) {
-  document.body.classList.toggle("tab-keep", t === "keep");
+  for (const x of TABS) document.body.classList.toggle("tab-" + x, x === t);
   for (const b of $("#tabs").children) b.classList.toggle("on", b.dataset.t === t);
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
+  if (t === "bazaar") return bzShow();
+  if (t === "best") return bestRun();
   if (t !== "keep") return;
   renderMains();
   const e = keepEdits();
@@ -532,7 +628,125 @@ $("#keep-body").addEventListener("change", e => {
   tr.classList.toggle("done", e.target.checked);
 });
 
-load().then(() => tab(location.hash === "#keep" ? "keep" : "builds"));   // a refresh keeps the tab (URL hash)
+// ---------------------------------------------------------------- Best build tab
+let bestSeq = 0;
+const settingsText = () => `${S.character} · ${expedition === "don" ? "Deep of Night" : "Normal"} · `
+  + ($("#guar").checked ? "with guaranteed relics" : "owned relics only") + (dirty() ? " · unsaved edits" : "");
+async function bestRun(force) {
+  if (!S) return;
+  $("#best-for").textContent = settingsText();
+  const body = payload(), sig = sigOf(body), my = ++bestSeq;
+  if (!force && lastExact && lastExact.sig === sig) return showBest(lastExact.builds, null);
+  $("#best-status").textContent = "Solving…";
+  let r;
+  try { r = await (await post("/api/solve", body)).json(); } catch (e) { r = { error: String(e) }; }
+  if (my !== bestSeq) return;
+  if (r.error) { $("#best-status").textContent = "Error"; $("#best-body").innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
+  lastExact = { sig, builds: r.builds };
+  showBest(r.builds, r.ms);
+}
+function showBest(builds, ms) {
+  $("#best-status").textContent = ms == null ? "" : `Solved in ${(ms / 1000).toFixed(1)} s`;
+  if (!builds.length) { $("#best-body").innerHTML = `<div class="empty">No builds (all vessels off?)</div>`; return; }
+  const b = builds[0], missing = b.slots.filter(s => s.rows[0] < 0).length, empty = b.normal.length + b.deep.length - b.slots.length;
+  $("#best-body").innerHTML = `<p class="equip">Equip in game: pick the vessel <b>${esc(b.vessel)}</b>${b.also.length ? ` (or ${esc(b.also.join(", "))}: the same relics fit)` : ""}, then put each relic in its slot below.`
+    + (empty ? ` ${empty} slot${empty > 1 ? "s stay" : " stays"} empty: no relic adds points there.` : "")
+    + (missing ? ` ⚠ ${missing} of these are guaranteed relics you don't own yet (untick Guaranteed relics on the Builds tab for a build you can make now).` : "")
+    + `</p>` + card(b, 0, { big: true });
+}
+$("#best-run").addEventListener("click", () => bestRun(true));
+
+// ---------------------------------------------------------------- Bazaar odds tab
+let bzK = +(store.get("bazaar-k") || 5), bzTimer = null, bzLast = null;
+const bzSig = () => JSON.stringify({ e: S.entries.map(e => [e.id, e.kind, e.w]), s: S.synergy, c: S.curse_count_penalty,
+  y: S.synergies.map(s => s.w), v: S.vessels.map(v => v.on), ch: S.character, x: expedition, g: $("#guar").checked });
+function bzShowK() {
+  for (const b of $("#bz-k").children) b.classList.toggle("on", +b.dataset.k === bzK);
+  $("#bz-k-note").textContent = bzK === 5 ? "Quick: 5 candidate builds per vessel slot, 2–6 min in Deep of Night"
+    : "Thorough: 40 candidate builds per vessel slot, 15–40 min in Deep of Night";
+  $("#bz-run").textContent = `Calculate (${expedition === "normal" ? "under 1 min" : bzK === 5 ? "2–6 min" : "15–40 min"})`;
+}
+$("#bz-k").addEventListener("click", e => { if (!e.target.dataset.k) return; bzK = +e.target.dataset.k; store.set("bazaar-k", bzK); bzShowK(); });
+function bzShow() {
+  if (!S) return;
+  $("#bz-for").textContent = settingsText();
+  bzShowK(); bzPoll();
+}
+$("#bz-run").addEventListener("click", async () => {
+  const r = await (await post("/api/bazaar", { ...payload(), action: "start", k: bzK, edited: dirty(), sig: bzSig() })).json();
+  bzRender(r);
+});
+$("#bz-cancel").addEventListener("click", async () => bzRender(await (await post("/api/bazaar", { action: "cancel" })).json()));
+async function bzPoll() {
+  clearTimeout(bzTimer);
+  let r;
+  try { r = await (await fetch("/api/bazaar")).json(); } catch (e) { r = { state: "error", error: String(e) }; }
+  bzRender(r);
+}
+function bzRender(r) {
+  const run = r.state === "running";
+  $("#bz-run").classList.toggle("hidden", run); $("#bz-cancel").classList.toggle("hidden", !run);
+  $("#bz-prog").classList.toggle("hidden", !run);
+  if (run) {
+    $("#bz-prog").firstElementChild.style.width = `${Math.round(r.progress * 100)}%`;
+    $("#bz-status").textContent = `${Math.round(r.progress * 100)}% · ${r.msg} · ${fmtTime(r.elapsed)} so far`;
+    if (document.body.classList.contains("tab-bazaar")) bzTimer = setTimeout(bzPoll, 1500);
+  } else {
+    $("#bz-status").innerHTML = r.state === "error" ? `<span style="color:var(--neg)">Failed: ${esc(r.error)}</span>`
+      : r.state === "cancelled" ? "Cancelled" : "";
+  }
+  if (r.result && r.result !== bzLast) bzLast = r.result;
+  bzResult(bzLast, run);
+}
+const fmtTime = s => s < 90 ? `${s} s` : `${Math.round(s / 60)} min`;
+const pct = p => p >= 0.1 ? `${(p * 100).toFixed(0)}%` : p >= 0.001 ? `${(p * 100).toFixed(1)}%` : p > 0 ? `${(p * 100).toPrecision(2)}%` : "0%";
+const oneIn = p => p > 0 ? `1 in ${Math.round(1 / p).toLocaleString()}` : "never";
+const pts = x => x === 0 ? "0" : x >= 0.1 ? `+${x.toFixed(2)}` : `+${x.toPrecision(2)}`;
+function bzResult(R, running) {
+  if (!R) { $("#bz-body").innerHTML = `<div class="empty">${running ? "Working… the result shows here when it's done." : "Not calculated yet."}</div>`; return; }
+  const P = R.params, st = R.stones, when = new Date(R.finished * 1000);
+  const forText = `${P.character} · ${P.expedition === "don" ? "Deep of Night" : "Normal"} · ${P.guaranteed ? "with guaranteed relics" : "owned relics only"}`
+    + `${P.edited ? " · unsaved edits" : ""} · ${P.k === 5 ? "Quick" : "Thorough"} · ${fmtTime(R.seconds)} · ${when.toLocaleString()}`;
+  const stale = S && P.sig !== undefined && P.sig !== bzSig();
+  const ranked = [...st].sort((a, b) => b.per_million - a.per_million);
+  let verdict;
+  if (!ranked[0].ev) verdict = `Neither stone can improve this build: don't spend murk on them for ${esc(P.character)}.`;
+  else if (ranked.length > 1 && ranked[1].ev) verdict = `Buy the <b>${esc(ranked[0].stone)}</b>: about ${Math.round(ranked[0].per_million / ranked[1].per_million).toLocaleString()}× the points per murk of the ${esc(ranked[1].stone)}.`;
+  else verdict = `Only the <b>${esc(ranked[0].stone)}</b> can improve this build` + (ranked.length > 1 ? `; the ${esc(ranked[1].stone)} never does.` : ".");
+  const row = (label, f, tip) => `<tr><td title="${esc(tip || "")}">${label}</td>${st.map(s => `<td class="n">${f(s)}</td>`).join("")}</tr>`;
+  let h = (running ? `<p class="stale">Showing the previous result while the new one is worked out.</p>` : "")
+    + (stale && !running ? `<p class="stale">⚠ Your Builds tab settings or weights changed since this was calculated: Calculate again to update it.</p>` : "")
+    + `<p class="verdict">${verdict}</p><p class="meta">For ${esc(forText)}. Your #1 build scores ${R.base}.</p>`
+    + `<table><thead><tr><td>Per 1,000,000 murk</td>${st.map(s => `<td class="n">${esc(s.stone)} (${s.price})</td>`).join("")}</tr></thead><tbody>`
+    + row("Buys", s => Math.round(s.buys_per_million).toLocaleString())
+    + row("<b>Expected + points</b>", s => `<b>${pts(s.per_million)}</b>`, "Expected gain in your #1 build's score, summed over the buys (each judged against today's build)")
+    + row("Chance at least one buy improves the build", s => `<b>${pct(s.p_any_million)}</b>`)
+    + row("Chance per buy", s => `${pct(s.p)} (${oneIn(s.p)})`)
+    + row("Typical gain when a buy improves it", s => s.p ? pts(s.avg_gain_hit) : "–")
+    + `</tbody></table>`;
+  for (const s of st) {
+    const tot = s.templates.reduce((a, t) => a + t.prob * t.ev, 0);
+    h += `<details><summary>${esc(s.stone)}: by relic type (shop odds)</summary><table><thead><tr><td>Relic type</td><td class="n">Shop odds</td>
+      <td class="n">Chance it improves the build</td><td class="n">Expected gain</td><td class="n">Share of the stone's value</td></tr></thead><tbody>
+      ${s.templates.map(t => `<tr class="${t.ev ? "" : "zero"}"><td>${esc(t.template)}</td><td class="n">${pct(t.prob)}</td><td class="n">${pct(t.p)}</td>
+        <td class="n">${pts(t.ev)}</td><td class="n">${tot ? pct(t.prob * t.ev / tot) : "–"}</td></tr>`).join("")}</tbody></table></details>`;
+    if (s.top.length) h += `<details ${s === ranked[0] ? "open" : ""}><summary>${esc(s.stone)}: the rolls worth the most</summary>
+      ${s.top.map(x => `<div class="hit"><span class="b pos">${pts(x.gain)}</span><span class="dot ${x.color[0]}"></span>
+        <span>${x.effects.map(esc).join(" · ")}</span><span class="t">${esc(x.template)}, ${oneIn(x.p)} buys</span></div>`).join("")}
+      <p class="meta">Curses aren't listed: these are the effect rolls, any curse that still leaves a gain counted.</p></details>`;
+  }
+  const devBad = st.some(s => s.templates.some(t => t.dev > t.margin + 1e-9 || t.dev_curse > t.margin + 1e-9));
+  const unc = Math.max(...st.map(s => s.unc));
+  h += `<ul class="foot">
+    <li>Each buy is judged against your #1 build today: the gain is how much the best build with the new relic beats it (0 if it doesn't). Selling the relic back isn't counted, so the real cost per buy is a bit lower.</li>
+    <li>Shop odds: the game's regulation.bin (ItemTableParam lots 49020 and 49300); each color is 25%. Effect odds: the game's roll tables (AttachEffectTableParam). A relic never rolls the same effect twice; those rolls are dropped here (the game rerolls them).</li>
+    <li>Every roll that could beat your build is scored exactly; a fast bound skips the rest.${devBad ? ` <b style="color:var(--neg)">⚠ On this run the bound missed by more than its margin in some relic type, so a few gains may be missing: try Thorough.</b>` : " On this run the bound held for every roll it was checked against."}</li>
+    <li>The new relic is tried with the best ${R.k} builds for each vessel slot it could fill.${unc > 1e-4 ? ` Up to ${pct(unc)} of rolls per buy might do better with a build outside those (Thorough checks more).` : ""}</li>
+  </ul>`;
+  $("#bz-body").innerHTML = h;
+}
+
+load().then(() => tab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "builds"));   // a refresh keeps the tab (URL hash)
 </script>
 </body>
 </html>
