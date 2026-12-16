@@ -167,7 +167,9 @@ def analyze(raw, relics, deep=True, k=5, progress=None, workers=None):
             mg = MARGIN if nc < 3 else MARGIN3
             w = weight(fx, cs)
             for ci_, color in enumerate(COLORS):
-                progress(0.03 + 0.97 * (done_w + w * ci_ / 4) / total, f"{item}: {label}, {color}")
+                msg = f"{item}: {label}, {color}"
+                tick = lambda within: progress(0.03 + 0.97 * (done_w + w * (ci_ + within) / 4) / total, msg)
+                tick(0)
                 Bd = cls.get((color, sdeep))
                 if not Bd:
                     continue
@@ -291,6 +293,7 @@ def analyze(raw, relics, deep=True, k=5, progress=None, workers=None):
                 ncand += len(cand)
                 CH = max(1, 300000 // J)
                 for st in range(0, len(cand), CH):
+                    tick(0.1 + 0.9 * st / len(cand))   # the exact scoring is most of a relic type's time
                     cc = cand[st:st + CH]
                     eff = np.stack([slot_ids[i][cc[:, i]] for i in range(m)], 1)
                     gid = gmap[eff]
@@ -299,7 +302,9 @@ def analyze(raw, relics, deep=True, k=5, progress=None, workers=None):
                     scr = X[tuple(cc.T)] - ((cup.max() + ccpair + sum(np.maximum(ICm.max(1), 0)[eff[:, i]] * nc for i in range(m))) if nc else 0)
                     maxdev = max(maxdev, float((V.max(0) - scr).max()))
                     Vmax = V.max(0)
-                    for cvec, cpr, crep, cq, ccv in combos:
+                    for qn, (cvec, cpr, crep, cq, ccv) in enumerate(combos):
+                        if qn % 16 == 0:
+                            tick(0.1 + 0.9 * (st + len(cc) * qn / len(combos)) / len(cand))
                         ic = np.full(len(cc), ccv)
                         for q_ in cq:
                             for i in range(m):
@@ -364,7 +369,13 @@ def run_process(raw, relics, deep, k, q):
     try:
         import favorites
         favorites.low_priority()
-        r = analyze(raw, relics, deep, k, lambda f, msg: q.put(("progress", f, msg)))
+        last = [0.0]
+
+        def progress(f, msg):   # at most 4 updates a second
+            if time.time() - last[0] >= 0.25:
+                last[0] = time.time()
+                q.put(("progress", f, msg))
+        r = analyze(raw, relics, deep, k, progress)
         q.put(("done", r))
     except Exception as ex:
         q.put(("error", f"{type(ex).__name__}: {ex}"))

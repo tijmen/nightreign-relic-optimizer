@@ -74,8 +74,8 @@ scored exactly (a bound skips the rest; the page warns if the bound failed on a 
 when you click Calculate, in its own low-priority process; the last result stays on the tab until the next.
 
 **God build** (`godbuild.py`, also `uv run godbuild.py [--profile Raider] [--normal]`): the header's nightfarer's (or
-named build's) best possible build in Deep of Night and Normal out of every relic the game can make, owned or not, with
-its saved weights or your unsaved edits; ~2 min on Calculate. A random normal relic rolls up to 3 effects from one pool;
+named build's) best possible build in Deep of Night or Normal (picked on the tab) out of every relic the game can make, owned or not, with
+its saved weights or your unsaved edits; on Calculate (~2 min Deep of Night, ~10 s Normal). A random normal relic rolls up to 3 effects from one pool;
 a random deep relic up to 3, each "strong" (with a curse) or "plain"; colors don't limit effects; two effects on one
 relic never share a compatibility group. Fixed-effect relics (remembrance, Nightlord, shop...) count too, where their
 colors fit one of the profile's vessels. The score only sees the multiset of effects and curses, so it searches over

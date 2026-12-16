@@ -112,8 +112,10 @@ body:not(.tab-keep) #keep, body:not(.tab-bazaar) #bazaar, body:not(.tab-god) #go
 .page .meta { color: var(--muted); font-size: 12px; }
 /* Expected value */
 .warn { border: 1px solid var(--Y); background: var(--mod); border-radius: 8px; padding: 8px 12px; font-size: 13px; max-width: 980px; }
-.progress { height: 8px; border-radius: 4px; background: var(--zero-bg); overflow: hidden; max-width: 980px; }
-.progress div { height: 100%; width: 0; background: var(--accent); transition: width .5s; }
+.progress { position: relative; height: 22px; border-radius: 6px; background: var(--zero-bg); overflow: hidden; max-width: 980px; }
+.progress div { height: 100%; width: 0; background: var(--accent); transition: width .9s linear; }
+.progress span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px;
+  font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); text-shadow: 0 0 3px var(--panel); }
 #bz-body { padding: 4px 14px 14px; }
 #bz-body h3 { font-size: 15px; margin: 18px 0 8px; }
 #bz-body .verdict { font-size: 16px; margin: 14px 0 4px; }
@@ -195,7 +197,7 @@ body:not(.tab-keep) #keep, body:not(.tab-bazaar) #bazaar, body:not(.tab-god) #go
         <button id="bz-run" class="primary">Calculate</button>
         <button id="bz-cancel" class="hidden">Cancel</button>
       </div>
-      <div class="progress hidden" id="bz-prog"><div></div></div>
+      <div class="progress hidden" id="bz-prog"><div></div><span></span></div>
     </div>
     <div id="bz-body"><div class="empty">Not calculated yet.</div></div>
   </div>
@@ -205,10 +207,11 @@ body:not(.tab-keep) #keep, body:not(.tab-bazaar) #bazaar, body:not(.tab-god) #go
     <div class="head">
       <div class="row1">
         <b>God build</b>
-        <button id="god-run" class="primary">Calculate (~2 min)</button>
+        <div class="seg" id="god-exp"><button data-x="don">Deep of Night</button><button data-x="normal">Normal</button></div>
+        <button id="god-run" class="primary">Calculate</button>
         <span class="meta" id="god-status"></span>
       </div>
-      <p class="help">The ultimate #1 build for <span id="god-for"></span> out of every relic the game can make, owned or not.</p>
+      <p class="help">The absolute best build you could possibly get given your preferences.</p>
     </div>
     <div id="god-body"><div class="empty">Pick a nightfarer and click Calculate.</div></div>
   </div>
@@ -619,12 +622,16 @@ $("#keep-body").addEventListener("change", e => {
 });
 
 // ---------------------------------------------------------------- God build tab
-let godBusy = false;
+let godBusy = false, godExp = store.get("god-exp");
 const settingsText = () => `${S.character} · ${expedition === "don" ? "Deep of Night" : "Normal"} · `
   + ($("#guar").checked ? "with guaranteed relics" : "owned relics only") + (dirty() ? " · unsaved edits" : "");
 function godShow() {   // the nightfarer is the header's (with the Builds tab's unsaved edits, if any)
-  if (S) $("#god-for").textContent = S.character + (dirty() ? " (with your unsaved edits)" : "");
+  if (!S) return;
+  godExp = godExp || expedition;
+  for (const b of $("#god-exp").children) b.classList.toggle("on", b.dataset.x === godExp);
+  $("#god-run").textContent = `Calculate (${godExp === "don" ? "~2 min" : "~10 s"})`;
 }
+$("#god-exp").addEventListener("click", e => { if (!e.target.dataset.x) return; godExp = e.target.dataset.x; store.set("god-exp", godExp); godShow(); });
 $("#god-run").addEventListener("click", async () => {
   if (godBusy) return;
   godBusy = true; $("#god-run").disabled = true;
@@ -632,12 +639,12 @@ $("#god-run").addEventListener("click", async () => {
   const tick = setInterval(() => $("#god-status").textContent = `Calculating ${who}… ${Math.round((Date.now() - t0) / 1000)} s`, 1000);
   $("#god-status").textContent = `Calculating ${who}…`;
   let r;
-  try { r = await (await post("/api/god", { character: who, edits })).json(); } catch (e) { r = { error: String(e) }; }
+  try { r = await (await post("/api/god", { character: who, expedition: godExp, edits })).json(); } catch (e) { r = { error: String(e) }; }
   clearInterval(tick); godBusy = false; $("#god-run").disabled = false;
   if (r.error) { $("#god-status").textContent = "Error"; $("#god-body").innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
   $("#god-status").textContent = `${r.character}${r.edited ? " (unsaved edits)" : ""} · ${(r.ms / 1000).toFixed(0)} s`;
   const part = (title, x) => `<h3>${title}: ${x.build.score.toFixed(1)} <span class="meta">(your best now ${x.base.toFixed(1)})</span></h3>` + card(x.build, 0, { big: true });
-  $("#god-body").innerHTML = part("Deep of Night", r.don) + part("Normal", r.normal);
+  $("#god-body").innerHTML = part(r.expedition === "don" ? "Deep of Night" : "Normal", r);
 });
 
 // ---------------------------------------------------------------- Expected value tab
@@ -670,9 +677,11 @@ function bzRender(r) {
   $("#bz-run").classList.toggle("hidden", run); $("#bz-cancel").classList.toggle("hidden", !run);
   $("#bz-prog").classList.toggle("hidden", !run);
   if (run) {
-    $("#bz-prog").firstElementChild.style.width = `${Math.round(r.progress * 100)}%`;
-    $("#bz-status").textContent = `${Math.round(r.progress * 100)}% · ${r.msg} · ${fmtTime(r.elapsed)} so far`;
-    if (document.body.classList.contains("tab-bazaar")) bzTimer = setTimeout(bzPoll, 1500);
+    const f = Math.min(1, Math.max(0, r.progress)), left = f > 0.05 ? r.elapsed * (1 - f) / f : null;
+    $("#bz-prog").firstElementChild.style.width = `${(f * 100).toFixed(1)}%`;
+    $("#bz-prog").lastElementChild.textContent = `${Math.floor(f * 100)}%` + (left !== null ? ` · about ${fmtTime(Math.round(left))} left` : "");
+    $("#bz-status").textContent = `${r.msg} · ${fmtTime(r.elapsed)} so far`;
+    if (document.body.classList.contains("tab-bazaar")) bzTimer = setTimeout(bzPoll, 1000);
   } else {
     $("#bz-status").innerHTML = r.state === "error" ? `<span style="color:var(--neg)">Failed: ${esc(r.error)}</span>`
       : r.state === "cancelled" ? "Cancelled" : "";
