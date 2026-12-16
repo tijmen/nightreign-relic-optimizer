@@ -46,7 +46,7 @@ points_per_pct_damage = 0.51
 sources = { weapon = 0.55, skill = 0.18, art = 0.13, other = 0.14 }
 weapon_classes = {  }
 affinity_weapon = 0.67
-affinity_elemental = 0.3
+affinity_elemental = 0.48
 elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
 skill_art_elemental = 0.51
 
@@ -327,7 +327,7 @@ skill_art_elemental = 0.51
 7000290 = 1.5   # Increased Maximum Stamina
 # --- Team support
 7050000 = 0.5   # Raised stamina recovery for nearby allies, but not for self
-7050100 = 7     # Items confer effect to all nearby allies
+7050100 = 4     # Items confer effect to all nearby allies
 # --- Attack power
 7032200 = 2     # Taking attacks improves attack power
 7037600 = 1.5   # Successive Attacks Boost Attack Power
@@ -532,8 +532,8 @@ skill_art_elemental = 0.51
 # Plus `curse_count_penalty` (top of file) per curse of any kind.
 # ============================================================================
 [curses]
-6830000 = -3    # Reduced Strength and Intelligence
-6830300 = -2    # Reduced Faith and Strength
+6830000 = -4    # Reduced Strength and Intelligence
+6830300 = -4    # Reduced Faith and Strength
 6820000 = -6    # Taking Damage Causes Poison Buildup
 6820100 = -6    # Taking Damage Causes Rot Buildup
 6820200 = -6    # Taking Damage Causes Frost Buildup
@@ -541,18 +541,18 @@ skill_art_elemental = 0.51
 6820400 = -6    # Taking Damage Causes Madness Buildup
 6820500 = -6    # Taking Damage Causes Sleep Buildup
 6820600 = -10   # Taking Damage Causes Death Buildup
-6830100 = -2    # Reduced Dexterity and Faith
-6830200 = -3    # Reduced Intelligence and Dexterity
+6830100 = -4    # Reduced Dexterity and Faith
+6830200 = -4    # Reduced Intelligence and Dexterity
 6830400 = -1.5  # Reduced Vigor and Arcane
-6840000 = -1    # Reduced Rune Acquisition
-6840100 = -3    # Reduced Flask HP Restoration
+6840000 = -3.5  # Reduced Rune Acquisition
+6840100 = -5    # Reduced Flask HP Restoration
 6840200 = -1.5  # Ultimate Art Charging Impaired
-6850200 = -2    # All Resistances Down
-6850500 = -3    # Continuous HP Loss
+6850200 = -6    # All Resistances Down
+6850500 = -10   # Continuous HP Loss
 6850700 = -4    # Reduced Damage Negation After Evading
-6850800 = -5    # Repeated Evasions Lower Damage Negation
+6850800 = -6    # Repeated Evasions Lower Damage Negation
 6850900 = -2    # Reduced Damage Negation for Flask Usages
 6851200 = -8    # Lower Attack When Below Max HP
 6851300 = -6    # Poison Buildup When Below Max HP
 6851400 = -6    # Rot Buildup When Below Max HP
-6851700 = -2    # Near Death Reduces Max HP
+6851700 = -5    # Near Death Reduces Max HP

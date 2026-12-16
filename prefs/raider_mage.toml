@@ -44,9 +44,9 @@ vessels = [
 [synergy]
 points_per_pct_damage = 0.42
 sources = { weapon = 0.53, skill = 0.18, art = 0.11, other = 0.18 }
-weapon_classes = { "Great Spear" = 0.55, "Heavy Thrusting Sword" = 0.36, Greatsword = 0.09 }
+weapon_classes = { Staff = 1 }
 affinity_weapon = 0.67
-affinity_elemental = 0.3
+affinity_elemental = 0.48
 elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
 skill_art_elemental = 0
 
@@ -141,8 +141,8 @@ skill_art_elemental = 0
 6001700 = 2.5   # Lightning Attack Power Up +3
 6001601 = 3.5   # Fire Attack Power Up +4
 6001600 = 3     # Fire Attack Power Up +3
-6001501 = 6     # Magic Attack Power Up +4
-6001500 = 5     # Magic Attack Power Up +3
+6001501 = 12    # Magic Attack Power Up +4
+6001500 = 10    # Magic Attack Power Up +3
 # --- Weapon-class specific
 7332400 = 0     # Improved Bow Attack Power
 7332300 = 0     # Improved Colossal Weapon Attack Power
@@ -290,7 +290,7 @@ skill_art_elemental = 0
 [once]
 # --- Raider
 6500400 = 6     # [Raider] Hit With Character Skill to Reduce Enemy Attack Power
-6644000 = 6     # [Raider] Improved Mind and Intelligence, Reduced Vigor and Endurance
+6644000 = 20    # [Raider] Improved Mind and Intelligence, Reduced Vigor and Endurance
 6644100 = -4    # [Raider] Improved Arcane, Reduced Vigor
 7031300 = 7     # [Raider] Damage taken while using Character Skill improves attack power and stamina
 7310000 = 3     # [Raider] Duration of Ultimate Art extended
@@ -543,13 +543,13 @@ skill_art_elemental = 0
 6830100 = -0.3  # Reduced Dexterity and Faith
 6830200 = -3    # Reduced Intelligence and Dexterity
 6830400 = -1.5  # Reduced Vigor and Arcane
-6840000 = -1    # Reduced Rune Acquisition
+6840000 = -3.5  # Reduced Rune Acquisition
 6840100 = -8.5  # Reduced Flask HP Restoration
 6840200 = -2    # Ultimate Art Charging Impaired
-6850200 = -4    # All Resistances Down
-6850500 = -3    # Continuous HP Loss
+6850200 = -6    # All Resistances Down
+6850500 = -10   # Continuous HP Loss
 6850700 = -4    # Reduced Damage Negation After Evading
-6850800 = -5.5  # Repeated Evasions Lower Damage Negation
+6850800 = -6    # Repeated Evasions Lower Damage Negation
 6850900 = -2    # Reduced Damage Negation for Flask Usages
 6851200 = -7.5  # Lower Attack When Below Max HP
 6851300 = -6    # Poison Buildup When Below Max HP

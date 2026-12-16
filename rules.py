@@ -92,7 +92,7 @@ STATUS_ALIAS = {"Death": "Death Blight"}   # curse status name -> resistance sta
 
 ELEMS = ("magic", "fire", "lightning", "holy")
 SYNERGY_MODEL_DEFAULTS = dict(points_per_pct_damage=1.0, sources=dict(weapon=0.7, skill=0.15, art=0.1, other=0.05),
-                              weapon_classes={}, affinity_weapon=2 / 3, affinity_elemental=0.3,
+                              weapon_classes={}, affinity_weapon=2 / 3, affinity_elemental=0.48,
                               elements={e: 0.25 for e in ELEMS}, skill_art_elemental=0.0)
 HITS = ("weapon", "skill", "art")   # attack sources the multipliers below can apply to ("other": items, spells, status)
 # Damage multipliers (game values, reference sheet) and the parts of your damage they apply to:

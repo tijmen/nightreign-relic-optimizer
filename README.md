@@ -31,8 +31,12 @@ Pick your main(s), favorite the listed relics in game, then sell everything that
 
 ![The Keep & sell tab](docs/keep.png)
 
+## Expected value and God build
+
+**Expected value**: the expected value of Scenic Flatstones vs Deep Scenic Flatstones for your build, from the game's own shop odds. It takes minutes, so it only runs when you click Calculate. **God build**: the ultimate #1 build out of every relic the game can make.
+
 Command-line versions, other save files, `.xlsx` exports and the scoring rules: [docs/details.md](docs/details.md).
 
 ## Credits
 
-Save format, game text and relic tables: [alfizari/Elden-Ring-Nightreign-Save-Editor](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor) (MIT, see `reference/save_editor/LICENSE`). Effect stacking rules: the community "Nightreign Useful Info" sheet. Stat scaling: the "Nightreign Attack Power Calculator" by Cryptid Tracker.
+Save format, game text and relic tables: [alfizari/Elden-Ring-Nightreign-Save-Editor](https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor) (MIT, see `reference/save_editor/LICENSE`). Effect stacking rules: the community "Nightreign Useful Info" sheet. Shop odds, some effect values and affinity damage splits: read once from the game's files with [Smithbox](https://github.com/vawser/Smithbox)'s paramdefs. Stat scaling: the "Nightreign Attack Power Calculator" by Cryptid Tracker.

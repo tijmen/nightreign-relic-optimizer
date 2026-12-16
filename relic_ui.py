@@ -1,6 +1,9 @@
-"""Relic Optimizer web UI. Two tabs:
+"""Relic Optimizer web UI. Four tabs:
   * Builds: edit preference weights in a table, see the top loadouts update live.
   * Keep & sell: the relics to favorite in game before selling the rest (favorites.recommend), for your chosen mains.
+  * Expected value: how much a Scenic / Deep Scenic Flatstone is expected to improve the best build
+    (bazaar.analyze); minutes of CPU, so it runs only when asked, in its own process.
+  * God build: a profile's best possible build out of every relic the game can make (godbuild.search), on request.
 
 Usage:  uv run relic_ui.py [NR0000.sl2 | all_relics_exported_YYYYMMDD.xlsx] [--slot NAME] [--port 8765]
         (default: your save in %APPDATA%\\Nightreign; reload the page after playing to re-read it)
@@ -9,14 +12,16 @@ Pick a nightfarer (prefs/<character>.toml) and Deep of Night or normal expeditio
 memory on every change; "Save" writes them back to that character's file (comments and layout kept), so the
 command-line relic_opt.py sees the same weights.
 """
-import argparse, json, os, re, threading, time, tomllib, webbrowser
-from collections import Counter
+import argparse, json, multiprocessing as mp, os, queue, re, subprocess, threading, time, tomllib, webbrowser
+from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import bazaar
 import favorites
+import godbuild
 import relic_opt as ro
 import rules
 
@@ -120,6 +125,7 @@ class App:
             for _ in range(n):
                 ex.submit(int)   # start the workers now, not on the first solve
         self.keep_lock, self.keep_cache = threading.Lock(), {}
+        self.bz_lock, self.bz, self.bz_proc = threading.Lock(), dict(state="idle", result=None), None
         self.mains = ("Raider",) if "Raider" in self.characters else (self.characters[0],)
         self.bg, self.last_used = threading.Event(), time.time()
         self.reload()
@@ -226,6 +232,84 @@ class App:
             self.keep_cache[mains] = (stamp, r)
             return r
 
+    def bazaar_start(self, st, k):
+        """Start the Bazaar odds analysis for the page's state (unsaved edits, expedition, guaranteed relics) in its
+        own process; one at a time. The page polls bazaar_status()."""
+        with self.bz_lock:
+            if self.bz["state"] == "running":
+                return self.bazaar_status()
+            raw, deep = self.edited(st), st.get("expedition", "don") == "don"
+            with self.lock:
+                relics = self.pool if st.get("guaranteed", True) else self.relics
+            ctx = mp.get_context("spawn")
+            q = ctx.Queue()
+            proc = ctx.Process(target=bazaar.run_process, args=(raw, relics, deep, k, q))
+            proc.start()
+            self.bz_proc = proc
+            self.bz = dict(state="running", progress=0.0, msg="Starting…", started=time.time(), result=self.bz["result"],
+                           params=dict(character=st["character"], expedition="don" if deep else "normal", k=k,
+                                       guaranteed=bool(st.get("guaranteed", True)), edited=bool(st.get("edited")),
+                                       source=self.source.name, sig=st.get("sig")))
+            threading.Thread(target=self._bazaar_watch, args=(proc, q), daemon=True).start()
+            return self.bazaar_status()
+
+    def _bazaar_watch(self, proc, q):
+        while True:
+            try:
+                msg = q.get(timeout=1)
+            except queue.Empty:
+                if proc.is_alive():
+                    continue
+                msg = ("error", f"the analysis stopped (exit code {proc.exitcode})")
+            with self.bz_lock:
+                if self.bz_proc is not proc:   # cancelled (or superseded): ignore its leftovers
+                    return
+                if msg[0] == "progress":
+                    self.bz.update(progress=msg[1], msg=msg[2])
+                    continue
+                if msg[0] == "done":
+                    self.bz.update(state="done", result=dict(msg[1], params=self.bz["params"], finished=time.time()))
+                else:
+                    self.bz.update(state="error", error=msg[1])
+                self.bz_proc = None
+                return
+
+    def bazaar_cancel(self):
+        with self.bz_lock:
+            proc, self.bz_proc = self.bz_proc, None
+            if proc and proc.is_alive():
+                if os.name == "nt":   # the whole tree: its search workers too
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+                else:
+                    proc.terminate()
+            if self.bz["state"] == "running":
+                self.bz["state"] = "cancelled"
+        return self.bazaar_status()
+
+    def bazaar_status(self):
+        b = dict(self.bz)
+        if b["state"] == "running":
+            b["elapsed"] = round(time.time() - b["started"])
+        return b
+
+    def god(self, st):
+        """God build for st["character"] in st["expedition"] ("don" or "normal"): saved prefs, or st["edits"] (the
+        Builds tab's unsaved edits of that profile)."""
+        raw = self.edited(st["edits"]) if st.get("edits") else \
+            tomllib.loads(self.path(st["character"]).read_text(encoding="utf-8"))
+        with self.lock:
+            relics = self.relics
+        t0 = time.perf_counter()
+        d = st.get("expedition", "don") == "don"
+        fut = self.fast_ex.submit(godbuild.search, raw, d, relics)
+        p, _ = godbuild.make_prefs(raw)
+        r = fut.result()
+        build = [(s, t) for s, rel in enumerate(r["relics"]) if rel for t in ro.relic_types([rel], p)]
+        res = dict(build=build, vessel=r["vessel"], score=ro.score([t for _, t in build], p)[0], also=[])
+        return dict(character=st["character"], edited=bool(st.get("edits")), expedition="don" if d else "normal",
+                    build=self.describe(res, p, raw["vessels"], d), base=r["base"],
+                    ms=round((time.perf_counter() - t0) * 1000))
+
     def edited(self, st):
         """A profile's prefs file, parsed, with the page's edits (weights, stacking, synergy model, vessels) applied."""
         raw = tomllib.loads(self.path(st["character"]).read_text(encoding="utf-8"))
@@ -268,18 +352,37 @@ class App:
         mult_total, mult = prefs.mult.value(counts)   # multiplicative synergy per scoring copy
 
         def groups(k):
-            """Active rule groups with member k not yet shown: (weight, note text, synergy text)."""
-            w, note, syn = 0, "", []
+            """Active rule groups (not synergy pairs) with member k not yet shown: (weight, note text)."""
+            w, note = 0, ""
             for g in active:
                 ids, gw, mode = prefs.groups[g]
-                if k in ids and g not in seen:
+                if k in ids and g not in seen and g not in prefs.synergies:
                     seen.add(g)
                     w += gw
+                    note += f" + {g} {'mechanic' if mode == 'any' else 'bonus'} {num(gw)}"
+            return w, note
+
+        # synergy pairs: their own sticker, the pair's points shared equally by every effect / curse of it in the build
+        where = defaultdict(list)   # active pair -> [(slot, effect index, "e" | "c")]
+        for si, (_, t) in enumerate(res["build"]):
+            for ei, (e, _, c, _) in enumerate(t["effects"]):
+                for g in active:
                     if g in prefs.synergies:
-                        syn += [f"synergy {gw:+g} with {rules.label(prefs, o)}" for o in ids - {k}]
-                    else:
-                        note += f" + {g} {'mechanic' if mode == 'any' else 'bonus'} {num(gw)}"
-            return w, note, "; ".join(syn)
+                        ids = prefs.groups[g][0]
+                        if e in ids:
+                            where[g].append((si, ei, "e"))
+                        if c is not None and -c in ids:
+                            where[g].append((si, ei, "c"))
+        pair, pair_why = defaultdict(float), defaultdict(list)
+        for g, spots in where.items():
+            ids, gw, _ = prefs.groups[g]
+            for spot in spots:
+                si, ei, kind = spot
+                e, _, c, _ = res["build"][si][1]["effects"][ei]
+                k = e if kind == "e" else -c
+                pair[spot] += gw / len(spots)
+                others = " + ".join(rules.label(prefs, o) for o in sorted(ids - {k}))
+                pair_why[spot].append(f"synergy {gw:+g} with {others}" + (f", shared by {len(spots)}" if len(spots) > 1 else ""))
 
         for s, t in res["build"]:
             effs = []
@@ -295,17 +398,20 @@ class App:
                     elif w and e in losers:
                         w, note = 0, "exclusive: a better effect of the same group counts instead"
                     seen.add(e)
-                gw, gnote, syn = groups(e)
+                gw, gnote = groups(e)
                 mw = mult.get(e, 0.0) if w or e in prefs.stack else 0.0   # 0 on copies that don't score
+                si, ei = len(slots), len(effs)
                 curse = None
                 if c is not None:
-                    cw, _, csyn = groups(-c)
-                    curse = dict(id=c, name=cn, w=prefs.curse_w(c) + cw, syn=csyn, mult=mult.get(-c, 0.0),
+                    cw, _ = groups(-c)
+                    curse = dict(id=c, name=cn, w=prefs.curse_w(c) + cw, pair=pair[(si, ei, "c")],
+                                 syn="; ".join(pair_why[(si, ei, "c")]), mult=mult.get(-c, 0.0),
                                  mult_why=prefs.mult.why.get(-c, ""))
-                effs.append(dict(id=e, name=name, w=w + gw, note=note + gnote, syn=syn, curse=curse, mult=mw,
+                effs.append(dict(id=e, name=name, w=w + gw, note=note + gnote, pair=pair[(si, ei, "e")],
+                                 syn="; ".join(pair_why[(si, ei, "e")]), curse=curse, mult=mw,
                                  mult_why=prefs.mult.why.get(e, "")))
             slots.append(dict(label=f"{'D' if t['deep'] else 'N'}{s + 1}", color=colors[s], rows=t["rows"], ref=t["ref"],
-                              name=t["name"], effects=effs))
+                              name=t["name"], effects=effs, note=t.get("note")))
         return dict(score=round(res["score"], 2), mult=round(mult_total, 2), vessel=res["vessel"], normal=v["normal"], deep=v["deep"] if deep else "",
                     also=res["also"], slots=slots)
 
@@ -333,6 +439,9 @@ def make_handler(app):
                 c = parse_qs(url.query).get("character", [""])[0]
                 self.send(app.state(c if c in app.characters else
                                     "Raider" if "Raider" in app.characters else app.characters[0]))
+            elif url.path == "/api/bazaar":
+                with app.bz_lock:
+                    self.send(app.bazaar_status())
             elif self.path == "/favicon.ico":
                 self.send(b"", "image/x-icon", 204)
             else:
@@ -351,6 +460,13 @@ def make_handler(app):
                         save(app.path(st["character"]), st)
                     app.prefetch()   # the saved prefs change Keep & sell
                     self.send(dict(ok=True))
+                elif self.path == "/api/bazaar":   # {action: "start", ...Builds-tab state} | {action: "cancel"}
+                    if st.get("action") == "cancel":
+                        self.send(app.bazaar_cancel())
+                    else:
+                        self.send(app.bazaar_start(st, 5))   # 5 partial builds per slot: 40 found ~2% more, at 5-8x the time
+                elif self.path == "/api/god":   # {character, expedition, edits: Builds-tab state of that profile or null}
+                    self.send(app.god(st))
                 elif self.path == "/api/prefetch":   # {mains}: the page's mains, to have Keep & sell ready
                     app.prefetch(st.get("mains"))
                     self.send(dict(ok=True))
@@ -377,7 +493,10 @@ def main():
     print(f"Relic Optimizer at {url}  (Ctrl+C to stop)")
     if not a.no_browser:
         webbrowser.open(url)
-    srv.serve_forever()
+    try:
+        srv.serve_forever()
+    finally:
+        app.bazaar_cancel()   # else exit waits for a running Bazaar odds analysis
 
 
 if __name__ == "__main__":

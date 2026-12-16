@@ -92,6 +92,7 @@ td.name .ref.rule { color: var(--accent); }
 .b { font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; min-width: 34px; text-align: center; flex: none; }
 .b.pos { color: var(--pos); background: var(--pos-bg); } .b.neg { color: var(--neg); background: var(--neg-bg); } .b.zero { color: var(--zero); background: var(--zero-bg); }
 .b.m { font-weight: 500; background: none; border: 1px solid; min-width: 30px; opacity: .8; margin-left: -2px; }
+.b.s { font-weight: 500; background: none; border: 1px dashed; min-width: 30px; margin-left: -2px; }
 .multsum { font-size: 12px; font-weight: 400; color: var(--muted); }
 input.bad { outline: 1px solid var(--neg); }
 .card.preview { opacity: .6; }
@@ -101,12 +102,45 @@ input.bad { outline: 1px solid var(--neg); }
 .err { color: var(--neg); white-space: pre-wrap; }
 .empty { color: var(--muted); padding: 20px; text-align: center; }
 #tabs button { padding: 5px 14px; font-weight: 600; }
-body.tab-keep .builds-only { display: none; }
-body:not(.tab-keep) #keep { display: none; }
-#keep { padding: 16px; }
-#keep .head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
-#keep .head .row1 { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
-#keep .help { color: var(--muted); font-size: 13px; margin: 0; }
+body:not(.tab-builds) .builds-only { display: none; }
+body.tab-keep .prof-only { display: none; }
+body:not(.tab-keep) #keep, body:not(.tab-bazaar) #bazaar, body:not(.tab-god) #god { display: none; }
+.page { padding: 16px; }
+.page .head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.page .head .row1 { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.page .help { color: var(--muted); font-size: 13px; margin: 0; max-width: 980px; }
+.page .meta { color: var(--muted); font-size: 12px; }
+/* Expected value */
+.progress { position: relative; height: 22px; border-radius: 6px; background: var(--zero-bg); overflow: hidden; max-width: 980px; }
+.progress div { height: 100%; width: 0; background: var(--accent); transition: width .9s linear; }
+.progress span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px;
+  font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); text-shadow: 0 0 3px var(--panel); }
+#bz-body { padding: 4px 14px 14px; }
+#bz-body h3 { font-size: 15px; margin: 18px 0 8px; }
+#bz-body .verdict { font-size: 16px; margin: 14px 0 4px; }
+#bz-body .stale { color: var(--neg); font-size: 13px; margin: 10px 0 0; }
+#bz-body table { max-width: 980px; }
+#bz-body td { padding: 6px 10px; }
+#bz-body thead td { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; background: var(--bg); }
+#bz-body td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#bz-body td.n b { font-size: 15px; }
+#bz-body tr.zero td { color: var(--muted); }
+#bz-body details { margin: 8px 0; max-width: 980px; }
+#bz-body summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+#bz-body .foot { color: var(--muted); font-size: 12px; max-width: 980px; margin-top: 16px; }
+#bz-body .foot li { margin-bottom: 4px; }
+/* God build */
+#god-body { padding: 14px; }
+#god-body .card { max-width: 900px; }
+#god-body .card h2 { font-size: 18px; padding: 12px 14px; }
+#god-body .slot { grid-template-columns: 64px 1fr; padding: 10px 14px; }
+#god-body .slot .lab { font-size: 15px; }
+#god-body .slot .lab .dot { width: 16px; height: 16px; }
+#god-body .slot .rel { font-size: 15px; margin-bottom: 3px; }
+#god-body .slot .rel .where { font-weight: 400; font-size: 12px; color: var(--muted); }
+#god-body .eff { font-size: 14px; }
+#god-body h3 { font-size: 15px; margin: 4px 0 8px; }
+#god-body h3 .meta { font-weight: 400; }
 #keep .summary { font-size: 15px; }
 #keep .summary b { font-variant-numeric: tabular-nums; }
 #keep .summary .sell { color: var(--neg); }
@@ -131,18 +165,51 @@ body:not(.tab-keep) #keep { display: none; }
 @media (max-width: 700px) { #keep { padding: 8px; } #keep td.relic, #keep td.why { width: auto; } }
 </style>
 </head>
-<body>
+<body class="tab-builds">
 <header>
   <h1>Relic Optimizer</h1>
-  <div class="seg" id="tabs"><button data-t="builds">Builds</button><button data-t="keep">Keep &amp; sell</button></div>
-  <select id="char" class="builds-only" title="Nightfarer: each has its own prefs/<name>.toml"></select>
-  <span class="meta builds-only" id="meta"></span>
+  <div class="seg" id="tabs"><button data-t="builds">Builds</button><button data-t="keep">Keep &amp; sell</button><button data-t="bazaar">Expected value</button><button data-t="god">God build</button></div>
+  <select id="char" class="prof-only" title="Nightfarer: each has its own prefs/<name>.toml"></select>
+  <span class="meta prof-only" id="meta"></span>
   <span class="spacer"></span>
   <span id="status" class="builds-only"></span>
   <button id="revert" class="builds-only" disabled title="Discard unsaved edits">Revert</button>
   <button id="save" class="primary builds-only" disabled>Save</button>
 </header>
-<section id="keep">
+<section id="bazaar" class="page">
+  <div class="panel">
+    <div class="head">
+      <div class="row1">
+        <b>Expected value</b>
+        <span class="spacer" style="flex:1"></span>
+        <span class="meta" id="bz-status"></span>
+      </div>
+      <p class="help">Calculates the expected value of Scenic Flatstones (600 murk) vs Deep Scenic Flatstones (1800 murk) for
+        <span id="bz-for"></span>.</p>
+      <div class="row1">
+        <button id="bz-run" class="primary">Calculate</button>
+        <button id="bz-cancel" class="hidden">Cancel</button>
+      </div>
+      <div class="progress hidden" id="bz-prog"><div></div><span></span></div>
+    </div>
+    <div id="bz-body"><div class="empty">Not calculated yet.</div></div>
+  </div>
+</section>
+<section id="god" class="page">
+  <div class="panel">
+    <div class="head">
+      <div class="row1">
+        <b>God build</b>
+        <div class="seg" id="god-exp"><button data-x="don">Deep of Night</button><button data-x="normal">Normal</button></div>
+        <button id="god-run" class="primary">Calculate</button>
+        <span class="meta" id="god-status"></span>
+      </div>
+      <p class="help">The absolute best build you could possibly get given your preferences.</p>
+    </div>
+    <div id="god-body"><div class="empty">Pick a nightfarer and click Calculate.</div></div>
+  </div>
+</section>
+<section id="keep" class="page">
   <div class="panel">
     <div class="head">
       <div class="row1">
@@ -189,7 +256,7 @@ body:not(.tab-keep) #keep { display: none; }
         <label class="chk" title="Points for 1% more total damage: scales the synergy stickers">Points per 1% damage <input type="number" id="sy-ppp" step="0.05" style="width:64px"></label>
         <label class="chk" title="Share of your damage from weapon attacks / Character Skill / Ultimate Art / anything else (normalized)">Damage from <input type="text" id="sy-src" style="width:240px"></label>
         <label class="chk" title="How often you run each weapon class (normalized), e.g. Colossal Weapon: 0.4, Great Hammer: 0.3">Weapons <input type="text" id="sy-cls" style="width:300px" list="sy-classes"></label>
-        <label class="chk" title="Share of runs on an affinity weapon (70% physical, 30% elemental); the rest pure physical">Affinity weapon <input type="number" id="sy-aff" min="0" max="1" step="0.05" style="width:60px"></label>
+        <label class="chk" title="Share of runs on an affinity weapon (about half its damage elemental: affinity_elemental in the prefs file); the rest pure physical">Affinity weapon <input type="number" id="sy-aff" min="0" max="1" step="0.05" style="width:60px"></label>
         <label class="chk" title="How often each affinity element (normalized)">Elements <input type="text" id="sy-el" style="width:260px"></label>
         <label class="chk" title="Share of Character Skill and Ultimate Art damage that's elemental">Skill/Art elemental <input type="number" id="sy-sae" min="0" max="1" step="0.05" style="width:60px"></label>
         <datalist id="sy-classes"></datalist>
@@ -209,6 +276,9 @@ const fmt = w => (w > 0 ? "+" : "") + (+w.toFixed(2));
 // second sticker: this copy's share of the multiplicative synergy (lighter colors); empty if it has none
 const multB = e => Math.abs(e.mult || 0) >= 0.005
   ? `<span class="b m ${cls(e.mult)}" title="Synergy: compounding with the other damage multipliers on the same attacks (${esc(e.mult_why)})">${fmt(e.mult)}</span>` : "";
+// pair sticker: this effect's / curse's equal share of a synergy pair's bonus or penalty (dashed); empty if none
+const pairB = e => Math.abs(e.pair || 0) >= 0.005
+  ? `<span class="b s ${cls(e.pair)}" title="Synergy pair, shared equally by the effects in it: ${esc(e.syn)}">${fmt(e.pair)}</span>` : "";
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 async function load(character) {
@@ -222,6 +292,8 @@ async function load(character) {
   $("#meta").textContent = `${S.export} (${S.relic_count} relics; ${S.guaranteed} guaranteed not owned yet) · ${S.prefs}` + (S.unknown ? ` · ⚠ ${S.unknown} IDs not in prefs (run --sync)` : "");
   $("#ccp").value = S.curse_count_penalty;
   fillModel(); render(); renderVessels(); solve(); prefetchKeep();
+  if (document.body.classList.contains("tab-bazaar")) bzShow();   // nightfarer switched on that tab
+  if (document.body.classList.contains("tab-god")) godShow();
 }
 const mapText = m => Object.entries(m || {}).map(([k, v]) => `${k}: ${+(+v).toFixed(3)}`).join(", ");
 function parseMap(text) {   // "Colossal Weapon: 0.4, Greataxe: 0.3" -> {name: share}; null if malformed
@@ -424,24 +496,35 @@ function showResults(builds, preview) {
   const top = builds[0], topRows = new Set(top.slots.map(s => s.rows[0]));
   const delta = prevTop ? top.score - prevTop.score : 0;
   const prevRows = prevTop ? new Set(prevTop.slots.map(s => s.rows[0])) : null;
-  $("#results").innerHTML = (preview ? `<div class="preview-note">Preview: ranked without synergy. Exact ranking in a few seconds…</div>` : "") + builds.map((b, k) => `<div class="card${preview ? " preview" : ""}">
-    <h2><span>#${k + 1}</span><span class="score">${b.score.toFixed(1)}</span>${Math.abs(b.mult) >= 0.005 ? `<span class="multsum" title="Of which multiplicative synergy (the lighter stickers)">incl. synergy ${fmt(b.mult)}</span>` : ""}
-      ${k === 0 && prevTop && Math.abs(delta) > 1e-9 ? `<span class="b ${cls(delta)}">${fmt(delta)}</span>` : ""}
-      <span>${esc(b.vessel)}</span>${dots(b.normal, b.deep)}
-      ${b.also.length ? `<span class="also">same relics fit: ${esc(b.also.join(", "))}</span>` : ""}</h2>
-    ${b.slots.map(s => `<div class="slot ${k === 0 && prevRows && !prevRows.has(s.rows[0]) ? "changed" : ""}">
-      <div class="lab"><span class="dot ${s.color}"></span>${s.label}</div>
-      <div><div class="rel">${esc(s.name)} <small>${s.rows[0] < 0 ? "guaranteed, not owned yet" : `${esc(s.ref)}${s.rows[0]}${s.rows.length > 1 ? ` (dupes: ${s.rows.slice(1).join(", ")})` : ""}`}</small></div>
-      ${s.effects.map(e => `<div class="eff" data-k="e${e.id}" title="${esc(e.note)}"><span class="b ${cls(e.w)}">${fmt(e.w)}</span>${multB(e)}<span class="n">${esc(e.name)}</span>
-          ${/^(duplicate|inert|exclusive)/.test(e.note) ? `<span class="note">${esc(e.note)}</span>` : ""}${e.syn ? `<span class="note">${esc(e.syn)}</span>` : ""}</div>
-        ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span>${multB(e.curse)}<span class="n">${esc(e.curse.name)}</span>${e.curse.syn ? `<span class="note">${esc(e.curse.syn)}</span>` : ""}</div>` : ""}`).join("")}
-      </div></div>`).join("")}
-  </div>`).join("");
+  $("#results").innerHTML = (preview ? `<div class="preview-note">Preview: ranked without synergy. Exact ranking in a few seconds…</div>` : "")
+    + builds.map((b, k) => card(b, k, { preview, delta: k === 0 && prevTop ? delta : 0, changed: k === 0 ? prevRows : null })).join("");
   if (!preview) prevTop = top;   // the change marker compares exact results
 }
 
-// click an effect in a result -> jump to its weight in the table
-$("#results").addEventListener("click", e => {
+// one build as a card. o.preview: dimmed; o.delta: score change sticker; o.changed: relic rows of the previous #1 (new
+// slots get a marker); o.big: the God build tab (bigger; says what each relic is)
+function card(b, k, o = {}) {
+  const where = s => s.rows[0] < 0 ? "guaranteed, not owned yet"
+    : `${esc(s.ref)}${s.rows[0]}${s.rows.length > 1 ? ` (dupes: ${s.rows.slice(1).join(", ")})` : ""}`;
+  return `<div class="card${o.preview ? " preview" : ""}">
+    <h2><span>#${k + 1}</span><span class="score">${b.score.toFixed(1)}</span>${Math.abs(b.mult) >= 0.005 ? `<span class="multsum" title="Of which multiplicative synergy (the lighter stickers)">incl. synergy ${fmt(b.mult)}</span>` : ""}
+      ${Math.abs(o.delta || 0) > 1e-9 ? `<span class="b ${cls(o.delta)}">${fmt(o.delta)}</span>` : ""}
+      <span>${esc(b.vessel)}</span>${dots(b.normal, b.deep)}
+      ${b.also.length ? `<span class="also">same relics fit: ${esc(b.also.join(", "))}</span>` : ""}</h2>
+    ${b.slots.map(s => `<div class="slot ${o.changed && !o.changed.has(s.rows[0]) ? "changed" : ""}">
+      <div class="lab"><span class="dot ${s.color}"></span>${s.label}</div>
+      <div><div class="rel">${esc(s.name)} ${o.big ? `<span class="where">${esc(s.note || where(s))}</span>` : `<small>${where(s)}</small>`}</div>
+      ${s.effects.map(e => `<div class="eff" data-k="e${e.id}" title="${esc(e.note)}"><span class="b ${cls(e.w)}">${fmt(e.w)}</span>${pairB(e)}${multB(e)}<span class="n">${esc(e.name)}</span>
+          ${/^(duplicate|inert|exclusive)/.test(e.note) ? `<span class="note">${esc(e.note)}</span>` : ""}${e.syn ? `<span class="note">${esc(e.syn)}</span>` : ""}</div>
+        ${e.curse ? `<div class="eff curse" data-k="c${e.curse.id}" title="includes per-curse penalty"><span class="b ${cls(e.curse.w)}">${fmt(e.curse.w)}</span>${pairB(e.curse)}${multB(e.curse)}<span class="n">${esc(e.curse.name)}</span>${e.curse.syn ? `<span class="note">${esc(e.curse.syn)}</span>` : ""}</div>` : ""}`).join("")}
+      </div></div>`).join("")}
+  </div>`;
+}
+
+// click an effect in a result -> jump to its weight in the table (from the God build tab: switch to Builds first)
+$("#god-body").addEventListener("click", e => { if (e.target.closest(".eff")) { tab("builds"); jumpTo(e); } });
+$("#results").addEventListener("click", jumpTo);
+function jumpTo(e) {
   const el = e.target.closest(".eff"); if (!el) return;
   const tr = document.getElementById("r-" + el.dataset.k);
   if (!tr) return status(`${el.dataset.k.slice(1)} not in prefs (inert / unlisted)`);
@@ -449,16 +532,19 @@ $("#results").addEventListener("click", e => {
   tr.scrollIntoView({ block: "center" });
   tr.classList.add("flash"); setTimeout(() => tr.classList.remove("flash"), 50);
   const inp = tr.querySelector("input[type=number]"); if (inp) { inp.focus(); inp.select(); }
-});
+}
 
 // ---------------------------------------------------------------- Keep & sell tab
 let mains = null, keepSeq = 0, keepTimer = null, keepLoaded = null, lastKeep = null;
 const done = new Set();   // rows ticked off in this page view
 const keepEdits = () => S && dirty() ? S : null;   // the Builds tab's unsaved edits, used in place of that prefs file
+const TABS = ["builds", "keep", "bazaar", "god"];
 function tab(t) {
-  document.body.classList.toggle("tab-keep", t === "keep");
+  for (const x of TABS) document.body.classList.toggle("tab-" + x, x === t);
   for (const b of $("#tabs").children) b.classList.toggle("on", b.dataset.t === t);
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
+  if (t === "bazaar") return bzShow();
+  if (t === "god") return godShow();
   if (t !== "keep") return;
   renderMains();
   const e = keepEdits();
@@ -528,7 +614,110 @@ $("#keep-body").addEventListener("change", e => {
   tr.classList.toggle("done", e.target.checked);
 });
 
-load().then(() => tab(location.hash === "#keep" ? "keep" : "builds"));   // a refresh keeps the tab (URL hash)
+// ---------------------------------------------------------------- God build tab
+let godBusy = false, godExp = store.get("god-exp");
+const settingsText = () => `${S.character} · ${expedition === "don" ? "Deep of Night" : "Normal"} · `
+  + ($("#guar").checked ? "with guaranteed relics" : "owned relics only") + (dirty() ? " · unsaved edits" : "");
+function godShow() {   // the nightfarer is the header's (with the Builds tab's unsaved edits, if any)
+  if (!S) return;
+  godExp = godExp || expedition;
+  for (const b of $("#god-exp").children) b.classList.toggle("on", b.dataset.x === godExp);
+  $("#god-run").textContent = `Calculate (${godExp === "don" ? "~2 min" : "~10 s"})`;
+}
+$("#god-exp").addEventListener("click", e => { if (!e.target.dataset.x) return; godExp = e.target.dataset.x; store.set("god-exp", godExp); godShow(); });
+$("#god-run").addEventListener("click", async () => {
+  if (godBusy) return;
+  godBusy = true; $("#god-run").disabled = true;
+  const who = S.character, edits = dirty() ? payload() : null, t0 = Date.now();
+  const tick = setInterval(() => $("#god-status").textContent = `Calculating ${who}… ${Math.round((Date.now() - t0) / 1000)} s`, 1000);
+  $("#god-status").textContent = `Calculating ${who}…`;
+  let r;
+  try { r = await (await post("/api/god", { character: who, expedition: godExp, edits })).json(); } catch (e) { r = { error: String(e) }; }
+  clearInterval(tick); godBusy = false; $("#god-run").disabled = false;
+  if (r.error) { $("#god-status").textContent = "Error"; $("#god-body").innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
+  $("#god-status").textContent = `${r.character}${r.edited ? " (unsaved edits)" : ""} · ${(r.ms / 1000).toFixed(0)} s`;
+  const part = (title, x) => `<h3>${title}: ${x.build.score.toFixed(1)} <span class="meta">(your best now ${x.base.toFixed(1)})</span></h3>` + card(x.build, 0, { big: true });
+  $("#god-body").innerHTML = part(r.expedition === "don" ? "Deep of Night" : "Normal", r);
+});
+
+// ---------------------------------------------------------------- Expected value tab
+let bzTimer = null, bzLast = null;
+const bzSig = () => JSON.stringify({ e: S.entries.map(e => [e.id, e.kind, e.w]), s: S.synergy, c: S.curse_count_penalty,
+  y: S.synergies.map(s => s.w), v: S.vessels.map(v => v.on), ch: S.character, x: expedition, g: $("#guar").checked });
+function bzShowK() {
+  $("#bz-run").textContent = `Calculate (${expedition === "normal" ? "under 1 min" : "2–6 min"})`;
+}
+function bzShow() {
+  if (!S) return;
+  $("#bz-for").textContent = settingsText();
+  bzShowK(); bzPoll();
+}
+$("#bz-run").addEventListener("click", async () => {
+  const r = await (await post("/api/bazaar", { ...payload(), action: "start", edited: dirty(), sig: bzSig() })).json();
+  bzRender(r);
+});
+$("#bz-cancel").addEventListener("click", async () => bzRender(await (await post("/api/bazaar", { action: "cancel" })).json()));
+async function bzPoll() {
+  clearTimeout(bzTimer);
+  let r;
+  try { r = await (await fetch("/api/bazaar")).json(); } catch (e) { r = { state: "error", error: String(e) }; }
+  bzRender(r);
+}
+function bzRender(r) {
+  const run = r.state === "running";
+  $("#bz-run").classList.toggle("hidden", run); $("#bz-cancel").classList.toggle("hidden", !run);
+  $("#bz-prog").classList.toggle("hidden", !run);
+  if (run) {
+    const f = Math.min(1, Math.max(0, r.progress)), left = f > 0.05 ? r.elapsed * (1 - f) / f : null;
+    $("#bz-prog").firstElementChild.style.width = `${(f * 100).toFixed(1)}%`;
+    $("#bz-prog").lastElementChild.textContent = `${Math.floor(f * 100)}%` + (left !== null ? ` · about ${fmtTime(Math.round(left))} left` : "");
+    $("#bz-status").textContent = `${r.msg} · ${fmtTime(r.elapsed)} so far`;
+    if (document.body.classList.contains("tab-bazaar")) bzTimer = setTimeout(bzPoll, 1000);
+  } else {
+    $("#bz-status").innerHTML = r.state === "error" ? `<span style="color:var(--neg)">Failed: ${esc(r.error)}</span>`
+      : r.state === "cancelled" ? "Cancelled" : "";
+  }
+  if (r.result && r.result !== bzLast) bzLast = r.result;
+  bzResult(bzLast, run);
+}
+const fmtTime = s => s < 90 ? `${s} s` : `${Math.round(s / 60)} min`;
+const pct = p => p >= 0.1 ? `${(p * 100).toFixed(0)}%` : p >= 0.001 ? `${(p * 100).toFixed(1)}%` : p > 0 ? `${(p * 100).toPrecision(2)}%` : "0%";
+const cnt = x => x === 0 ? "0" : x >= 10 ? x.toFixed(0) : x >= 0.1 ? x.toFixed(2) : x.toPrecision(2);
+const pts = x => x === 0 ? "0" : x >= 0.1 ? `+${x.toFixed(2)}` : `+${x.toPrecision(2)}`;
+function bzResult(R, running) {
+  if (!R) { $("#bz-body").innerHTML = `<div class="empty">${running ? "Working… the result shows here when it's done." : "Not calculated yet."}</div>`; return; }
+  const P = R.params, st = R.stones, when = new Date(R.finished * 1000);
+  const forText = `${P.character} · ${P.expedition === "don" ? "Deep of Night" : "Normal"} · ${P.guaranteed ? "with guaranteed relics" : "owned relics only"}`
+    + `${P.edited ? " · unsaved edits" : ""} · ${fmtTime(R.seconds)} · ${when.toLocaleString()}`;
+  const stale = S && P.sig !== undefined && P.sig !== bzSig();
+  const ranked = [...st].sort((a, b) => b.per_million - a.per_million);
+  let verdict;
+  if (!ranked[0].ev) verdict = `Neither stone can improve this build: don't spend murk on them for ${esc(P.character)}.`;
+  else if (ranked.length > 1 && ranked[1].ev) verdict = `Buy the <b>${esc(ranked[0].stone)}</b>: about ${Math.round(ranked[0].per_million / ranked[1].per_million).toLocaleString()}× the points per murk of the ${esc(ranked[1].stone)}.`;
+  else verdict = `Only the <b>${esc(ranked[0].stone)}</b> can improve this build` + (ranked.length > 1 ? `; the ${esc(ranked[1].stone)} never does.` : ".");
+  const row = (label, f, tip) => `<tr><td title="${esc(tip || "")}">${label}</td>${st.map(s => `<td class="n">${f(s)}</td>`).join("")}</tr>`;
+  let h = (running ? `<p class="stale">Showing the previous result while the new one is worked out.</p>` : "")
+    + (stale && !running ? `<p class="stale">⚠ Your Builds tab settings or weights changed since this was calculated: Calculate again to update it.</p>` : "")
+    + `<p class="verdict">${verdict}</p><p class="meta">${esc(forText)} · #1 build ${R.base}</p>`
+    + `<table><thead><tr><td>Per 1,000,000 murk</td>${st.map(s => `<td class="n">${esc(s.stone)} (${s.price})</td>`).join("")}</tr></thead><tbody>`
+    + row("Relics", s => Math.floor(s.buys_per_million).toLocaleString())
+    + row("<b>Expected improvement (points)</b>", s => `<b>${pts(s.per_million)}</b>`, "Expected gain in your #1 build's score, summed over the relics (each judged against today's build)")
+    + row("<b>Number of relics that improve build</b>", s => `<b>${cnt(s.p * Math.floor(s.buys_per_million))}</b>`, "Expected number (on average) of relics that beat your #1 build")
+    + row("Typical gain when a relic improves it", s => s.p ? pts(s.avg_gain_hit) : "–")
+    + `</tbody></table>`;
+  for (const s of st) {
+    const tot = s.templates.reduce((a, t) => a + t.prob * t.ev, 0);
+    h += `<details><summary>${esc(s.stone)}: by relic type (shop odds)</summary><table><thead><tr><td>Relic type</td><td class="n">Shop odds</td>
+      <td class="n">Chance it improves the build</td><td class="n">Expected gain</td><td class="n">Share of the stone's value</td></tr></thead><tbody>
+      ${s.templates.map(t => `<tr class="${t.ev ? "" : "zero"}"><td>${esc(t.template)}</td><td class="n">${pct(t.prob)}</td><td class="n">${pct(t.p)}</td>
+        <td class="n">${pts(t.ev)}</td><td class="n">${tot ? pct(t.prob * t.ev / tot) : "–"}</td></tr>`).join("")}</tbody></table></details>`;
+  }
+  const devBad = st.some(s => s.templates.some(t => t.dev > t.margin + 1e-9 || t.dev_curse > t.margin + 1e-9));
+  h += `<p class="foot">Each relic compared with your #1 build today; selling relics back not counted.${devBad ? ` <b style="color:var(--neg)">⚠ The bound missed on this run: some gains may be missing.</b>` : ""}</p>`;
+  $("#bz-body").innerHTML = h;
+}
+
+load().then(() => tab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "builds"));   // a refresh keeps the tab (URL hash)
 </script>
 </body>
 </html>

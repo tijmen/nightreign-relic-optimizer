@@ -38,8 +38,8 @@ Options: `--character Duchess` (default: all), `--mode don|normal` (default: the
 `--top N`, `--per-vessel N`, `--vessel "Urn"` (name filter), `--prefs other.toml`.
 
 ## Web UI (Relic Optimizer)
-`uv run relic_ui.py` opens http://127.0.0.1:8765/. It has two tabs, *Builds* and *Keep & sell* (`#builds` / `#keep` in
-the URL, so a refresh keeps the tab; a new visit opens on Builds).
+`uv run relic_ui.py` opens http://127.0.0.1:8765/. It has four tabs, *Builds*, *Keep & sell*, *Expected value* and *God build*
+(`#builds` / `#keep` / `#bazaar` / `#god` in the URL, so a refresh keeps the tab; a new visit opens on Builds).
 
 **Builds**: pick the nightfarer in the header and
 Deep of Night / Normal above the results (both remembered per browser). Edit weights / stacking / vessels in the table
@@ -61,6 +61,27 @@ takes ~7 s (see "Keep & sell's search" below); the result is cached until the sa
 editing recomputes. An `.xlsx` source has no favorite flags, so
 nothing counts as favorited. CLI options: `--main PROFILE` (repeatable, default Raider; e.g. `--main "Raider (Mage)"`),
 `--keep-score 12`, `--top 3`, `--main-per-vessel 3`, `--unfavorite`, `--exact` (the MILP instead of the fast search).
+
+**Expected value** (`bazaar.py`, also `uv run bazaar.py [--profile Raider] [--normal] [--k 5]`): the expected value of
+the Small Jar Bazaar's Scenic Flatstone (600 murk) vs Deep Scenic Flatstone (1800 murk) for the best build, with the
+Builds tab's nightfarer, expedition, Guaranteed relics checkbox and (unsaved) weights: expected points and the chance of
+any improvement per 1,000,000 murk, per buy, by relic type, and the rolls worth the most. Current stones only (not the
+legacy ones). Shop odds are the game's own (regulation.bin, ItemTableParam lots 49020 / 49300: Scenic 45% one effect /
+35% two / 20% three; Deep Scenic's nine strong / weak / curse templates); effect odds are the roll tables in
+`reference/save_editor/param/AttachEffectTableParam.csv`; colors are 25% each. Every roll that could beat the build is
+scored exactly (a bound skips the rest; the page warns if the bound failed on a run). It takes minutes (Deep of Night:
+2-6 min, trying the new relic with the 5 best builds per vessel slot; Normal: under a minute), so it runs only
+when you click Calculate, in its own low-priority process; the last result stays on the tab until the next.
+
+**God build** (`godbuild.py`, also `uv run godbuild.py [--profile Raider] [--normal]`): the header's nightfarer's (or
+named build's) best possible build in Deep of Night or Normal (picked on the tab) out of every relic the game can make, owned or not, with
+its saved weights or your unsaved edits; on Calculate (~2 min Deep of Night, ~10 s Normal). A random normal relic rolls up to 3 effects from one pool;
+a random deep relic up to 3, each "strong" (with a curse) or "weak"; colors don't limit effects; two effects on one
+relic never share a compatibility group. Fixed-effect relics (remembrance, Nightlord, shop...) count too, where their
+colors fit one of the profile's vessels. The score only sees the multiset of effects and curses, so it searches over
+effects: a beam search (exact scores, `fast_search.Scorer`), then every one- and two-effect change of the best builds
+until they stop improving, each curse re-picked from all of them, and the effects packed into relics. Like Keep &
+sell's search it's a search, not a proof: what it shows is exact, but a better build could in principle exist.
 
 **Keep & sell's search** (`fast_search.py`): Keep & sell needs every profile's top builds on every vessel, which the
 exact MILP takes about a minute for, so it uses a fast search instead: a beam search (builds grown one relic at a
@@ -91,7 +112,9 @@ next to a buff) and included in the score.
 
 - Your damage is split into parts by source (`sources`: weapon attacks / Character Skill / Ultimate Art / other),
   weapon class (`weapon_classes`: how often you run each) and element (`affinity_weapon`: share of runs on an affinity
-  weapon, which deals `affinity_elemental` = 30% of its damage as `elements`; `skill_art_elemental` for skill and art).
+  weapon, which deals `affinity_elemental` of its damage as `elements`: 0.48 per the game files, half of base attack and
+  about the same after stat scaling for every nightfarer; `skill_art_elemental` for skill and art, which for most
+  nightfarers deal a share of the weapon's attack, so affinity_weapon x affinity_elemental).
 - Each multiplier applies to some parts (`MULT_RULES`): Physical Attack Up to the physical part of everything,
   Improved Great Hammer Attack Power to Great Hammer attacks, Fire Attack Power Up to the fire part, Improved Affinity
   Attack Power to the elemental part, Improved Skill Attack Power to the Character Skill, Strength/Dexterity and the
@@ -149,8 +172,10 @@ dormant_attack_power = 8
 armament_frost_conceal = 0   # off
 ```
 
-The editor shows each effect's or curse's pairs under its name; a build lists every scoring pair on one of its two
-halves ("synergy -4 with All Resistances Down"), and the CLI lists it as "synergy: A + B". Keep & sell's "scores >= 12
+The editor shows each effect's or curse's pairs under its name. In a build, each scoring pair gets its own dashed
+sticker on every effect or curse in it, with the pair's points shared equally (a -3 pair: -1.5 on each half; hover for
+"synergy -3 with ..., shared by 2"); the main sticker is only the effect's own weight. The CLI lists it as
+"synergy: A + B". Keep & sell's "scores >= 12
 on its own" counts a synergy only when the relic holds both halves. Pairs whose value depends on whether "in vicinity"
 effects count your own status (Madness curse + Madness in Vicinity Improves Attack Power, etc.) are left out.
 
