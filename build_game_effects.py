@@ -221,7 +221,7 @@ def build(reg=REG):
                     ph.append(p)
         if ph:
             out[str(eid)] = "; ".join(ph)
-    OUT.write_text(json.dumps(out, indent=0, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    OUT.write_text(json.dumps(out, indent=0, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     return out
 
 
