@@ -287,7 +287,7 @@ skill_art_elemental = 0.32
 
 [once]
 # --- Raider
-6500400 = 6     # [Raider] Hit With Character Skill to Reduce Enemy Attack Power
+6500400 = 6.5   # [Raider] Hit With Character Skill to Reduce Enemy Attack Power
 6644000 = -6    # [Raider] Improved Mind and Intelligence, Reduced Vigor and Endurance
 6644100 = -4    # [Raider] Improved Arcane, Reduced Vigor
 7031300 = 7     # [Raider] Damage taken while using Character Skill improves attack power and stamina
