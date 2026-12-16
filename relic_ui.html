@@ -54,7 +54,6 @@ td.name .ref b { font-weight: 600; }
 td.w .dv { display: inline-block; width: 72px; text-align: right; padding: 4px 9px; font-variant-numeric: tabular-nums; }
 td.w .dv.pos { color: var(--pos); } td.w .dv.neg { color: var(--neg); }
 td.name .ref.rule { color: var(--accent); }
-td.name .ref.game { color: var(--pos); }
 .tag { font-size: 10.5px; font-weight: 600; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
 .dm { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; width: 100%; padding-top: 8px; border-top: 1px dashed var(--line); }
 .dm b { font-size: 13px; }
@@ -355,11 +354,10 @@ function render() {
 }
 
 function refLine(e) {
-  const game = e.game ? `<div class="ref game" title="From the game files (regulation.bin)">Game: ${esc(e.game)}</div>` : "";
-  if (!e.ref) return game;
+  if (!e.ref) return "";
   const st = e.kind === "curse" ? "" : ` · <b>stacks: ${esc(e.ref.stack || "?")}</b>`;
   const tip = `${e.ref.sheet} row ${e.ref.row}: ${e.ref.desc}${e.ref.notes ? "\n" + e.ref.notes : ""}`;
-  return `<div class="ref" title="${esc(tip)}">${esc(e.ref.effect)}${st}${e.ref.notes ? ` · <span>${esc(e.ref.notes.length > 90 ? e.ref.notes.slice(0, 90) + "…" : e.ref.notes)}</span>` : ""}</div>` + game;
+  return `<div class="ref" title="${esc(tip)}">${esc(e.ref.effect)}${st}${e.ref.notes ? ` · <span>${esc(e.ref.notes.length > 90 ? e.ref.notes.slice(0, 90) + "…" : e.ref.notes)}</span>` : ""}</div>`;
 }
 
 function renderVessels() {
@@ -394,7 +392,7 @@ function filter() {
     const show = (!k || tr.dataset.kind === k) && (!nz || e.w !== 0) && (!mo || mod)
       && (!q || e.name.toLowerCase().includes(q) || String(e.id).includes(q)
           || (e.ref && (e.ref.effect + " " + e.ref.notes).toLowerCase().includes(q))
-          || ((e.rule || e.why || "").toLowerCase().includes(q)) || (e.game || "").toLowerCase().includes(q));
+          || ((e.rule || e.why || "").toLowerCase().includes(q)));
     tr.classList.toggle("hidden", !show);
     if (show) { let p = tr.previousElementSibling; while (p && !p.classList.contains("cat")) p = p.previousElementSibling; if (p) visCats.add(p); }
   }

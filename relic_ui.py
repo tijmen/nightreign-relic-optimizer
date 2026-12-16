@@ -31,7 +31,6 @@ TABLE = re.compile(r"^\[([\w.]+)\]\s*(#.*)?$")
 VESSEL = re.compile(r'^(\s*)(#\s*)?(\{\s*name\s*=\s*"(.+?)",\s*normal\s*=\s*"(\w+)",\s*deep\s*=\s*"(\w+)"\s*\},?.*)$')
 KIND = {"stacking": "stack", "once": "once", "curses": "curse"}
 TABLE_OF = {v: k for k, v in KIND.items()}
-GAME_EFFECTS = Path(__file__).with_name("reference") / "game_effects.json"   # built by build_game_effects.py
 
 
 def num(w):
@@ -170,14 +169,12 @@ class App:
             e["n"], e["d"] = self.inv[(c, e["id"], False)], self.inv[(c, e["id"], True)]
         prefs = ro.Prefs(None, self.pool, raw)
         ref = ro.load_ref()
-        game = json.loads(GAME_EFFECTS.read_text(encoding="utf-8")) if GAME_EFFECTS.exists() else {}
         for e in entries:   # reference-sheet row for the table, plus its stacking verdict and any game rule
             e["rule"] = prefs.rule_notes.get(-e["id"] if e["kind"] == "curse" else e["id"])
             r = ref["curses" if e["kind"] == "curse" else "effects"].get(str(e["id"]))
             e["ref"] = r and dict(sheet=r["sheet"], row=r["row"], desc=r["desc"], effect=r["effect"],
                                   stack=r["stack"], notes=r["notes"])
             e["ref_kind"] = None if e["kind"] == "curse" else ro.ref_kind(e["id"], ref)
-            e["game"] = game.get(str(e["id"]))   # the game's own numbers (build_game_effects.py)
         game = json.loads(rules.GAME_DATA.read_text(encoding="utf-8"))
         classes = sorted({w["cls"] for w in game["weapons"].values()})
         sw = {**rules.SYNERGY_DEFAULTS, **raw.get("synergies", {})}

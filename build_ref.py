@@ -181,6 +181,26 @@ def tiered(ref, name):
 DEFAULT_REF = Path(__file__).with_name("reference") / "useful_info.xlsx"
 
 
+# Effect texts corrected or filled in from the game's own numbers (regulation.bin, read once): the sheet's "Self-
+# explanatory" stat rows, two values the sheet has slightly off, and a duration it leaves out.
+STATS = ("Vigor", "Mind", "Endurance", "Strength", "Dexterity", "Intelligence", "Faith", "Arcane")
+TEXT_FIXES = {7000000 + 100 * s + t: f"Increases {stat} by {t + 1}" for s, stat in enumerate(STATS) for t in range(3)}
+TEXT_FIXES.update({
+    7006600: "Increases all attack power by 1.06x. Affects both weapon and skills.",
+    7040100: "Increases guard counter damage by 1.18x",
+    **{i: "Increases damage by 1.12x/1.22x after sleep/madness procs for 20 seconds"
+       for i in (6600000, 6600001, 6600100, 6600101)},
+})
+
+
+def apply_fixes(out):
+    for i, text in TEXT_FIXES.items():
+        for kind in ("effects", "curses"):
+            if str(i) in out[kind]:
+                out[kind][str(i)] = dict(out[kind][str(i)], effect=text)
+    return out
+
+
 def build(export, ref_path=DEFAULT_REF):
     rows = sheet_rows(ref_path)
     relics = ro.with_guaranteed(ro.load_relics(export))   # guaranteed relics: solves assume them, so map their effects too
@@ -199,6 +219,7 @@ def build(export, ref_path=DEFAULT_REF):
                 out[kind][str(i)] = tiered(ref, n)
             else:
                 missing.append(f"{kind[:-1]} {i}: {n}")
+    apply_fixes(out)
     ro.REF_PATH.write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"reference: matched {len(out['effects'])}/{len(effects)} effects, {len(out['curses'])}/{len(curses)} curses")
     for m in missing:

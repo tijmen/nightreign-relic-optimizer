@@ -43,10 +43,7 @@ Options: `--character Duchess` (default: all), `--mode don|normal` (default: the
 
 **Builds**: pick the nightfarer in the header and
 Deep of Night / Normal above the results (both remembered per browser). Edit weights / stacking / vessels in the table
-and the top loadouts re-solve on every change (~1.5 s). Click an effect in a result to jump to its weight. Under each
-effect, "Game:" gives what it does in numbers, read from the installed game's regulation.bin (e.g. "×1.12 physical
-damage", "damage taken ×1.35 for 15 s"); rebuild `reference/game_effects.json` after a game patch with
-`uv run --with zstandard build_game_effects.py` (row layouts: Smithbox's paramdefs, downloaded at build time). "Save to
+and the top loadouts re-solve on every change (~1.5 s). Click an effect in a result to jump to its weight. "Save to
 prefs/<character>.toml" writes edits back (comments and layout kept); unsaved edits are lost on reload.
 
 **Keep & sell**: the relics to favorite in game before selling everything that isn't favorited (`favorites.recommend`,

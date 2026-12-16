@@ -536,7 +536,7 @@
    "row": 16,
    "cat": "Offensive",
    "desc": "Sleep/Madness in Vicinity Improves Attack Power +0/+1",
-   "effect": "Increases damage by 1.12x/1.22x after sleep/madness procs",
+   "effect": "Increases damage by 1.12x/1.22x after sleep/madness procs for 20 seconds",
    "stack": "No",
    "notes": "+0 stacks with +1"
   },
@@ -545,7 +545,7 @@
    "row": 16,
    "cat": "Offensive",
    "desc": "Sleep/Madness in Vicinity Improves Attack Power +0/+1",
-   "effect": "Increases damage by 1.12x/1.22x after sleep/madness procs",
+   "effect": "Increases damage by 1.12x/1.22x after sleep/madness procs for 20 seconds",
    "stack": "No",
    "notes": "+0 stacks with +1"
   },
@@ -554,7 +554,7 @@
    "row": 16,
    "cat": "Offensive",
    "desc": "Sleep/Madness in Vicinity Improves Attack Power +0/+1",
-   "effect": "Increases damage by 1.12x/1.22x after sleep/madness procs",
+   "effect": "Increases damage by 1.12x/1.22x after sleep/madness procs for 20 seconds",
    "stack": "No",
    "notes": "+0 stacks with +1"
   },
@@ -563,7 +563,7 @@
    "row": 16,
    "cat": "Offensive",
    "desc": "Sleep/Madness in Vicinity Improves Attack Power +0/+1",
-   "effect": "Increases damage by 1.12x/1.22x after sleep/madness procs",
+   "effect": "Increases damage by 1.12x/1.22x after sleep/madness procs for 20 seconds",
    "stack": "No",
    "notes": "+0 stacks with +1"
   },
@@ -1445,7 +1445,7 @@
    "row": 2,
    "cat": "Stat",
    "desc": "Vigor +1",
-   "effect": "Self-explanatory",
+   "effect": "Increases Vigor by 1",
    "stack": "Yes",
    "notes": "+20 Max HP"
   },
@@ -1454,7 +1454,7 @@
    "row": 2,
    "cat": "Stat",
    "desc": "Vigor +2",
-   "effect": "Self-explanatory",
+   "effect": "Increases Vigor by 2",
    "stack": "Yes",
    "notes": "+40 Max HP"
   },
@@ -1463,7 +1463,7 @@
    "row": 2,
    "cat": "Stat",
    "desc": "Vigor +3",
-   "effect": "Self-explanatory",
+   "effect": "Increases Vigor by 3",
    "stack": "Yes",
    "notes": "+60 Max HP"
   },
@@ -1481,7 +1481,7 @@
    "row": 3,
    "cat": "Stat",
    "desc": "Mind +1",
-   "effect": "Self-explanatory",
+   "effect": "Increases Mind by 1",
    "stack": "Yes",
    "notes": "+5 Max FP"
   },
@@ -1490,7 +1490,7 @@
    "row": 3,
    "cat": "Stat",
    "desc": "Mind +2",
-   "effect": "Self-explanatory",
+   "effect": "Increases Mind by 2",
    "stack": "Yes",
    "notes": "+10 Max FP"
   },
@@ -1499,7 +1499,7 @@
    "row": 3,
    "cat": "Stat",
    "desc": "Mind +3",
-   "effect": "Self-explanatory",
+   "effect": "Increases Mind by 3",
    "stack": "Yes",
    "notes": "+15 Max FP"
   },
@@ -1517,7 +1517,7 @@
    "row": 4,
    "cat": "Stat",
    "desc": "Endurance +1",
-   "effect": "Self-explanatory",
+   "effect": "Increases Endurance by 1",
    "stack": "Yes",
    "notes": "+2 Max Stamina"
   },
@@ -1526,7 +1526,7 @@
    "row": 4,
    "cat": "Stat",
    "desc": "Endurance +2",
-   "effect": "Self-explanatory",
+   "effect": "Increases Endurance by 2",
    "stack": "Yes",
    "notes": "+4 Max Stamina"
   },
@@ -1535,7 +1535,7 @@
    "row": 4,
    "cat": "Stat",
    "desc": "Endurance +3",
-   "effect": "Self-explanatory",
+   "effect": "Increases Endurance by 3",
    "stack": "Yes",
    "notes": "+6 Max Stamina"
   },
@@ -1553,7 +1553,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +1",
-   "effect": "Self-explanatory",
+   "effect": "Increases Strength by 1",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1562,7 +1562,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +2",
-   "effect": "Self-explanatory",
+   "effect": "Increases Strength by 2",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1571,7 +1571,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +3",
-   "effect": "Self-explanatory",
+   "effect": "Increases Strength by 3",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1580,7 +1580,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +1",
-   "effect": "Self-explanatory",
+   "effect": "Increases Dexterity by 1",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1589,7 +1589,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +2",
-   "effect": "Self-explanatory",
+   "effect": "Increases Dexterity by 2",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1598,7 +1598,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +3",
-   "effect": "Self-explanatory",
+   "effect": "Increases Dexterity by 3",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1607,7 +1607,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +1",
-   "effect": "Self-explanatory",
+   "effect": "Increases Intelligence by 1",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1616,7 +1616,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +2",
-   "effect": "Self-explanatory",
+   "effect": "Increases Intelligence by 2",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1625,7 +1625,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +3",
-   "effect": "Self-explanatory",
+   "effect": "Increases Intelligence by 3",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1634,7 +1634,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +1",
-   "effect": "Self-explanatory",
+   "effect": "Increases Faith by 1",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1643,7 +1643,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +2",
-   "effect": "Self-explanatory",
+   "effect": "Increases Faith by 2",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1652,7 +1652,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +3",
-   "effect": "Self-explanatory",
+   "effect": "Increases Faith by 3",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1661,7 +1661,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +1",
-   "effect": "Self-explanatory",
+   "effect": "Increases Arcane by 1",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1670,7 +1670,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +2",
-   "effect": "Self-explanatory",
+   "effect": "Increases Arcane by 2",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -1679,7 +1679,7 @@
    "row": 5,
    "cat": "Stat",
    "desc": "Strength/Dexterity/Intelligence/Faith/Arcane +3",
-   "effect": "Self-explanatory",
+   "effect": "Increases Arcane by 3",
    "stack": "Yes",
    "notes": "3 Arc adds ~5.4% of base bleed"
   },
@@ -2048,7 +2048,7 @@
    "row": 28,
    "cat": "Offensive",
    "desc": "Improved Melee Attack Power",
-   "effect": "Increases all attack power by 1.05x. Affects both weapon and skills.",
+   "effect": "Increases all attack power by 1.06x. Affects both weapon and skills.",
    "stack": "Yes",
    "notes": "Exclusive to Will of the Balancers and Will of Balance"
   },
@@ -2543,7 +2543,7 @@
    "row": 39,
    "cat": "Offensive",
    "desc": "Improved Guard Counters",
-   "effect": "Increases guard counter damage by 1.17x",
+   "effect": "Increases guard counter damage by 1.18x",
    "stack": "Yes",
    "notes": ""
   },
