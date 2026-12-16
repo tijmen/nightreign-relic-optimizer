@@ -233,7 +233,7 @@ class App:
             return r
 
     def bazaar_start(self, st, k):
-        """Start the Bazaar odds analysis for the page's state (unsaved edits, expedition, guaranteed relics) in its
+        """Start the Expected value analysis for the page's state (unsaved edits, expedition, guaranteed relics) in its
         own process; one at a time. The page polls bazaar_status()."""
         with self.bz_lock:
             if self.bz["state"] == "running":
@@ -496,7 +496,7 @@ def main():
     try:
         srv.serve_forever()
     finally:
-        app.bazaar_cancel()   # else exit waits for a running Bazaar odds analysis
+        app.bazaar_cancel()   # else exit waits for a running Expected value analysis
 
 
 if __name__ == "__main__":

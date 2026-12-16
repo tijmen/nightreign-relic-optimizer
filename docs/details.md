@@ -64,8 +64,9 @@ nothing counts as favorited. CLI options: `--main PROFILE` (repeatable, default 
 
 **Expected value** (`bazaar.py`, also `uv run bazaar.py [--profile Raider] [--normal] [--k 5]`): the expected value of
 the Small Jar Bazaar's Scenic Flatstone (600 murk) vs Deep Scenic Flatstone (1800 murk) for the best build, with the
-Builds tab's nightfarer, expedition, Guaranteed relics checkbox and (unsaved) weights: expected points and the chance of
-any improvement per 1,000,000 murk, per buy, by relic type, and the rolls worth the most. Current stones only (not the
+Builds tab's nightfarer, expedition, Guaranteed relics checkbox and (unsaved) weights. Per 1,000,000 murk: relics bought,
+expected improvement (points), number of relics that improve the build and their typical gain; plus a breakdown by
+relic type. Each relic is compared with today's #1 build; selling it back isn't counted. Current stones only (not the
 legacy ones). Shop odds are the game's own (regulation.bin, ItemTableParam lots 49020 / 49300: Scenic 45% one effect /
 35% two / 20% three; Deep Scenic's nine strong / weak / curse templates); effect odds are the roll tables in
 `reference/save_editor/param/AttachEffectTableParam.csv`; colors are 25% each. Every roll that could beat the build is
