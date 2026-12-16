@@ -46,10 +46,10 @@ vessels = [
 points_per_pct_damage = 0.87
 sources = { weapon = 0.41, skill = 0.17, art = 0.15, other = 0.27 }
 weapon_classes = { Claw = 1 }
-affinity_weapon = 0.67
+affinity_weapon = 0.1
 affinity_elemental = 0.3
 elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
-skill_art_elemental = 0.23
+skill_art_elemental = 0.1
 
 # ============================================================================
 # EFFECT WEIGHTS  (key = effect ID, value = points; negative = bad)
@@ -64,11 +64,11 @@ skill_art_elemental = 0.23
 
 [stacking]
 # --- Damage multipliers (linear: +12 = 12% more damage on what it applies to)
-7001400 = 2     # Physical Attack Up
-7001401 = 2.5   # Physical Attack Up +1
-7001402 = 3     # Physical Attack Up +2
-6001400 = 5.25  # Physical Attack Up +3
-6001401 = 6     # Physical Attack Up +4
+7001400 = 4     # Physical Attack Up
+7001401 = 5     # Physical Attack Up +1
+7001402 = 6     # Physical Attack Up +2
+6001400 = 10.5  # Physical Attack Up +3
+6001401 = 12    # Physical Attack Up +4
 7006600 = 2.5   # Improved Melee Attack Power
 7000300 = 0.39  # Strength +1
 7000301 = 0.78  # Strength +2
@@ -255,8 +255,8 @@ skill_art_elemental = 0.23
 6621000 = 1     # Crimsonspill Crystal Tear in possession at start of expedition
 # --- Other
 7044600 = 0.5   # Improved Dragon Communion Incantations
-7044500 = 0     # Improved Frenzied Flame Incantations
-7044400 = 11    # Improved Bestial Incantations
+7044500 = 0.5   # Improved Frenzied Flame Incantations
+7044400 = 12    # Improved Bestial Incantations
 7044300 = 0.5   # Improved Godslayer Incantations
 7044200 = 0.5   # Improved Giants' Flame Incantations
 7044100 = 0.5   # Improved Dragon Cult Incantations
@@ -270,18 +270,18 @@ skill_art_elemental = 0.23
 7043200 = 0     # Improved Stonedigger Sorcery
 7040500 = 0     # Improved Glintstone and Gravity Stone Damage
 7040400 = 0     # Improved Throwing Knife Damage
-7040300 = 0     # Improved Throwing Pot Damage
-7040200 = 1     # Improved Critical Hits
-7040000 = 0.5   # Improved Initial Standard Attack
+7040300 = 0.5   # Improved Throwing Pot Damage
+7040200 = 2.5   # Improved Critical Hits
+7040000 = 1.5   # Improved Initial Standard Attack
 7006100 = 0     # Improved Stance-Breaking when Wielding Two Armaments
 7006000 = 0     # Improved Stance-Breaking when Two-Handing
-6611302 = 6     # Improved Incantations +2
-6611301 = 5     # Improved Incantations +1
-6611300 = 4     # Improved Incantations
+6611302 = 10    # Improved Incantations +2
+6611301 = 8.5   # Improved Incantations +1
+6611300 = 5     # Improved Incantations
 6611202 = 0     # Improved Sorceries +2
 6611201 = 0     # Improved Sorceries +1
 6611200 = 0     # Improved Sorceries
-6610700 = 2.5   # Reduced FP Consumption
+6610700 = 3     # Reduced FP Consumption
 6040300 = 0     # Improved Throwing Pot Damage +1
 6040500 = 0     # Improved Glintstone and Gravity Stone Damage +1
 6040100 = 0     # Improved Guard Counters +1
@@ -301,9 +301,9 @@ skill_art_elemental = 0.23
 7037800 = 3     # Occasionally Nullify Attacks When Damage Negation is Lowered
 7240000 = 5     # Improved Poise & Damage Negation When Knocked Back by Damage
 # --- Healing & recovery
-7005600 = 5     # Partial HP Restoration upon Post-Damage Attacks (rally +0; tiers below)
-6005600 = 6.25  # Partial HP Restoration upon Post-Damage Attacks +1
-6005601 = 6.5   # Partial HP Restoration upon Post-Damage Attacks +2
+7005600 = 6.5   # Partial HP Restoration upon Post-Damage Attacks (rally +0; tiers below)
+6005600 = 8     # Partial HP Restoration upon Post-Damage Attacks +1
+6005601 = 9     # Partial HP Restoration upon Post-Damage Attacks +2
 6030200 = 0.5   # HP restored when using medicinal boluses, etc. +1
 6035100 = 1.5   # Critical Hit Boosts Stamina Recovery Speed +1
 6160000 = 0.5   # HP Restoration upon Thrusting Counterattack +1
@@ -329,7 +329,7 @@ skill_art_elemental = 0.23
 7000290 = 1.5   # Increased Maximum Stamina
 # --- Team support
 7050000 = 0.5   # Raised stamina recovery for nearby allies, but not for self
-7050100 = 7     # Items confer effect to all nearby allies
+7050100 = 4     # Items confer effect to all nearby allies
 # --- Attack power
 7032200 = 2     # Taking attacks improves attack power
 7037600 = 2.5   # Successive Attacks Boost Attack Power
@@ -525,7 +525,7 @@ skill_art_elemental = 0.23
 7370300 = 0     # Changes compatible armament's incantation to Wrath of Gold at start of expedition
 7370400 = 0     # Changes compatible armament's incantation to Lightning Spear at start of expedition
 7370600 = 0     # Changes compatible armament's incantation to O, Flame! at start of expedition
-7370900 = 15    # Changes compatible armament's incantation to Beast Claw at start of expedition
+7370900 = 40    # Changes compatible armament's incantation to Beast Claw at start of expedition
 7371500 = 0     # Changes compatible armament's incantation to Dragonfire at start of expedition
 # --- Stats & poise
 
@@ -534,8 +534,8 @@ skill_art_elemental = 0.23
 # Plus `curse_count_penalty` (top of file) per curse of any kind.
 # ============================================================================
 [curses]
-6830000 = -1.1  # Reduced Strength and Intelligence
-6830300 = -1.1  # Reduced Faith and Strength
+6830000 = -0.5  # Reduced Strength and Intelligence
+6830300 = -5.5  # Reduced Faith and Strength
 6820000 = -6    # Taking Damage Causes Poison Buildup
 6820100 = -6    # Taking Damage Causes Rot Buildup
 6820200 = -6    # Taking Damage Causes Frost Buildup
@@ -543,18 +543,18 @@ skill_art_elemental = 0.23
 6820400 = -6    # Taking Damage Causes Madness Buildup
 6820500 = -6    # Taking Damage Causes Sleep Buildup
 6820600 = -10   # Taking Damage Causes Death Buildup
-6830100 = -3    # Reduced Dexterity and Faith
-6830200 = -1    # Reduced Intelligence and Dexterity
+6830100 = -5.5  # Reduced Dexterity and Faith
+6830200 = -0.5  # Reduced Intelligence and Dexterity
 6830400 = -1.5  # Reduced Vigor and Arcane
-6840000 = -1    # Reduced Rune Acquisition
-6840100 = -3    # Reduced Flask HP Restoration
+6840000 = -3.5  # Reduced Rune Acquisition
+6840100 = -5    # Reduced Flask HP Restoration
 6840200 = -1.5  # Ultimate Art Charging Impaired
-6850200 = -2    # All Resistances Down
+6850200 = -6    # All Resistances Down
 6850500 = -10   # Continuous HP Loss
 6850700 = -4    # Reduced Damage Negation After Evading
-6850800 = -5    # Repeated Evasions Lower Damage Negation
+6850800 = -6    # Repeated Evasions Lower Damage Negation
 6850900 = -2    # Reduced Damage Negation for Flask Usages
 6851200 = -8    # Lower Attack When Below Max HP
 6851300 = -6    # Poison Buildup When Below Max HP
 6851400 = -6    # Rot Buildup When Below Max HP
-6851700 = -2    # Near Death Reduces Max HP
+6851700 = -5    # Near Death Reduces Max HP
