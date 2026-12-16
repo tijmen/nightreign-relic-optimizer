@@ -46,7 +46,7 @@ points_per_pct_damage = 0.42
 sources = { weapon = 0.53, skill = 0.18, art = 0.11, other = 0.18 }
 weapon_classes = { Staff = 1 }
 affinity_weapon = 0.67
-affinity_elemental = 0.3
+affinity_elemental = 0.48
 elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
 skill_art_elemental = 0
 

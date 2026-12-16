@@ -46,7 +46,7 @@ weapon_classes = { "Colossal Weapon" = 0.4, "Great Hammer" = 0.3, Greataxe = 0.3
 affinity_weapon = 0.67
 affinity_elemental = 0.48
 elements = { magic = 0.25, fire = 0.25, lightning = 0.25, holy = 0.25 }
-skill_art_elemental = 0
+skill_art_elemental = 0.32
 
 # ============================================================================
 # EFFECT WEIGHTS  (key = effect ID, value = points; negative = bad)

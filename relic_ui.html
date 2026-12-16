@@ -702,10 +702,10 @@ function bzResult(R, running) {
     + (stale && !running ? `<p class="stale">⚠ Your Builds tab settings or weights changed since this was calculated: Calculate again to update it.</p>` : "")
     + `<p class="verdict">${verdict}</p><p class="meta">${esc(forText)} · #1 build ${R.base}</p>`
     + `<table><thead><tr><td>Per 1,000,000 murk</td>${st.map(s => `<td class="n">${esc(s.stone)} (${s.price})</td>`).join("")}</tr></thead><tbody>`
-    + row("Buys", s => Math.floor(s.buys_per_million).toLocaleString())
-    + row("<b>Expected improvement (points)</b>", s => `<b>${pts(s.per_million)}</b>`, "Expected gain in your #1 build's score, summed over the buys (each judged against today's build)")
-    + row("<b>Number of buys that improve build</b>", s => `<b>${cnt(s.p * Math.floor(s.buys_per_million))}</b>`, "Expected number (on average) of buys that beat your #1 build")
-    + row("Typical gain when a buy improves it", s => s.p ? pts(s.avg_gain_hit) : "–")
+    + row("Relics", s => Math.floor(s.buys_per_million).toLocaleString())
+    + row("<b>Expected improvement (points)</b>", s => `<b>${pts(s.per_million)}</b>`, "Expected gain in your #1 build's score, summed over the relics (each judged against today's build)")
+    + row("<b>Number of relics that improve build</b>", s => `<b>${cnt(s.p * Math.floor(s.buys_per_million))}</b>`, "Expected number (on average) of relics that beat your #1 build")
+    + row("Typical gain when a relic improves it", s => s.p ? pts(s.avg_gain_hit) : "–")
     + `</tbody></table>`;
   for (const s of st) {
     const tot = s.templates.reduce((a, t) => a + t.prob * t.ev, 0);
@@ -715,7 +715,7 @@ function bzResult(R, running) {
         <td class="n">${pts(t.ev)}</td><td class="n">${tot ? pct(t.prob * t.ev / tot) : "–"}</td></tr>`).join("")}</tbody></table></details>`;
   }
   const devBad = st.some(s => s.templates.some(t => t.dev > t.margin + 1e-9 || t.dev_curse > t.margin + 1e-9));
-  h += `<p class="foot">Each buy compared with your #1 build today; selling relics back not counted.${devBad ? ` <b style="color:var(--neg)">⚠ The bound missed on this run: some gains may be missing.</b>` : ""}</p>`;
+  h += `<p class="foot">Each relic compared with your #1 build today; selling relics back not counted.${devBad ? ` <b style="color:var(--neg)">⚠ The bound missed on this run: some gains may be missing.</b>` : ""}</p>`;
   $("#bz-body").innerHTML = h;
 }
 
